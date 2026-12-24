@@ -7,3 +7,16 @@
 5. **OpenStreetMap source.** Overpass returned HTTP 200 with truncated files, so the Geofabrik Hong Kong extract is used, with its MD5 checked.
 6. **Terrain** is the Lands Department 5 m Digital Terrain Model.
 7. **Inspiration.** hodgson-driving-test.vercel.app: borrowed ideas (road-sign look, few choices before one clear Start button, route drawn as a map). No code, text or art copied.
+8. **Turn records that disagree with the map.** In 47 records the stated road end does not match where the two roads meet. The junction the roads really share is used. Two records whose roads never touch are skipped.
+9. **Road heights** are worked out, not recorded. They follow the terrain model with a 20% steepness limit and at least 5.4 m between crossing levels. The terrain file is in whole metres, so small slopes are approximate. Eight OpenStreetMap bridge tags that contradict the road data are ignored.
+10. **Building heights.** 7,958 of 15,073 building outlines on the island have no height in OpenStreetMap, so theirs is estimated.
+11. **No roads added from OpenStreetMap.** It supplies only buildings, land cover, lane counts, and names missing from the Transport Department file. Such names are marked.
+12. **Speed limit.** Where none is recorded, the general 50 km/h limit is shown with a dotted ring and marked as not recorded.
+13. **Part-time turn bans** are treated as full-time when planning a route. The road guide shows their hours.
+14. **After a missed turn** the new route goes straight to the destination and drops any planned via-point.
+15. **Thin gaps between roads** (up to 4 m) are filled with plain concrete. The data does not say whether they are kerbs, dividers or painted areas.
+16. **Floating exit labels** are hidden from the mirrors, where they would appear back to front.
+17. **Test fixtures** were taken from the raw Transport Department file with a separate program (Python), so the tests do not check the code against itself.
+18. **Lands Department 3D tiles** are untested for lack of a key. An early request without a key was answered, but the brief said to use OpenStreetMap without one, so that is what the app does.
+19. **Inspiration site.** Its disclaimer was not accepted, so only its first screens were seen.
+20. **Preview site.** The brief said never to deploy. The owner later asked in chat for progress to be pushed to the site. The build goes to the `preview` branch, and GitHub Pages was switched from `main` to that branch. `main` has not been touched. To undo: repository Settings, Pages, choose `main`.

@@ -1,4 +1,5 @@
 /** Builds the geometry for one map square off the main thread. */
+import { gaps } from './gaps';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
@@ -83,7 +84,18 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, N: number) {
     for (const q of map.nsrOf.get(e) ?? []) { const f = Math.max(q.f, Math.min(h, E.len * .2)), t = Math.min(q.t, E.len - Math.min(h, E.len * .2)); line(r, (h - .35) * q.s, .11, YELLOW, f, t); if (q.tz === 1) line(r, (h - .62) * q.s, .11, YELLOW, f, t); }
     if (E.len > 25) for (let S = Math.min(18, E.len / 2); S < E.len; S += 60) for (const d of E.ow ? [e * 2] : [e * 2, e * 2 + 1]) { const p = map.lanePose(d, S); if (!inT(p.x, p.z)) continue; const X = (f: number, o: number) => [p.x + p.fx * f - p.fz * o, p.y + p.slope * f + .035, p.z + p.fz * f + p.fx * o]; m.quad(X(-1.5, -.09), X(-1.5, .09), X(.6, .09), X(.6, -.09), up, WHITE); m.quad(X(.6, -.42), X(.6, .42), X(1.9, .02), X(1.9, -.02), up, WHITE); }
   }
-  for (const v of nodeTile.get(key) ?? []) { const l = map.at[v]; if (!l.length) continue; const R = Math.max(...l.map(i => map.edges[i].w)) / 2, p = map.pose(map.outgoing(v)[0], 0), c = s.v(p.x, p.y - .015, p.z, 0, 1, 0, ASPHALT); for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; s.v(p.x + Math.cos(a) * R, p.y - .015, p.z + Math.sin(a) * R, 0, 1, 0, ASPHALT); if (k) s.i.push(c, c + k + 1, c + k); } }
+  for (const v of nodeTile.get(key) ?? []) { const l = map.at[v]; if (!l.length) continue; const R = Math.max(...l.map(i => map.edges[i].w)) / 2, p = map.pose(map.outgoing(v)[0], 0), c = s.v(p.x, p.y - .015, p.z, 0, 1, 0, ASPHALT); for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; s.v(p.x + Math.cos(a) * R, p.y - .015, p.z + Math.sin(a) * R, 0, 1, 0, ASPHALT); if (k) s.i.push(c, c + k + 1, c + k); }
+  }
+  // Fill thin gaps between roads with concrete. Cells reach under the roads beside them, so their square edges stay hidden.
+  // Side-by-side roads can be at different heights on a hill, so the filling slopes from one edge to the other.
+  const top = (x: number, z: number) => { let y = 0, w = 0; for (const h of map.near(x, z, 12)) { const E = map.edges[h.e]; if (E.st !== 0) continue; const d = h.d - E.w / 2; if (d < .05) return h.y - .02; const k = 1 / d ** 2; y += h.y * k; w += k; } return w ? y / w - .02 : NaN; };
+  const patch = (x: number, z: number, w: number) => [[x, z], [x, z + w], [x + w, z + w], [x + w, z]].map(([a, b]) => [a, top(a, b), b]), range = (P: number[][]) => Math.max(...P.map(p => p[1])) - Math.min(...P.map(p => p[1]));
+  const paved = (x: number, z: number) => map.near(x, z, 9).some(h => map.edges[h.e].st === 0 && h.d < map.edges[h.e].w / 2 - .1);
+  for (const [x, z] of gaps(map, byTile.get(key) ?? [], tx * TILE, tz * TILE, TILE)) {
+    const P = patch(x - .5, z - .5, 2), r = range(P); if (!(r < 4)) continue; if (r < .06) { s.quad(P[0], P[1], P[2], P[3], up, DECK); continue; }
+    // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
+  }
   return [s.out(), m.out()];
 }
 

@@ -1,1 +1,69 @@
-# hkdrivingsim
+# HK Driving Sim
+
+A 3D map of Hong Kong Island and Ap Lei Chau in the browser. It helps a new driver learn the real roads: names, exits, banned turns and confusing junctions.
+
+**This is a study aid. On the road, real signs, markings and police directions always come first.** The map data can be out of date or wrong.
+
+Preview: https://app.kevinlhc.com/hkdrivingsim/
+
+## Setup
+
+You need Node 22 or later. The browser tests also need Google Chrome.
+
+```bash
+npm install
+npm run data:fetch
+npm run data:build
+npm run dev
+```
+
+`data:fetch` downloads the source files into `data/raw`. `data:build` turns them into the small files the app loads, in `public/data`. Neither folder is in git.
+
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Type check and production build into `dist` |
+| `npm test` | Unit tests, then browser tests in Chrome |
+| `npm run publish:preview` | Builds and pushes to the `preview` branch, which GitHub Pages serves |
+
+### Lands Department 3D buildings (optional, untested)
+
+Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the key to each request, so it never reaches the browser or the build. This works only with `npm run dev` or `npm run preview` on your own machine. No key was available when this was built, so this part has never been run with real tiles. Without a key, buildings are simple shapes from OpenStreetMap.
+
+## Controls
+
+| | Keyboard | Touch |
+| --- | --- | --- |
+| Forward, brake and reverse | Up and Down, or W and S | Arrow buttons on the right |
+| Steer | Left and Right, or A and D | Arrow buttons on the left |
+| Change view | V | View |
+| Reset to nearest road | R | Reset |
+| Map | M | Map |
+
+## What is real and what is not
+
+- **From the Transport Department:** road lines, names, directions, levels, route numbers, banned turns, no-stopping zones, and speed limits where recorded.
+- **From the Lands Department:** ground heights.
+- **From OpenStreetMap:** building outlines, lane counts, and some missing road names.
+- **Worked out by this project:** exact road heights, road widths, and more than half of the building heights.
+- **Not included:** traffic lights, overhead signs, real lane arrows, other traffic and temporary changes.
+
+## Adding Kowloon
+
+1. In `src/config/areas.ts`, set `enabled: true` on the `kowloon` entry. To add another district, copy an entry and give it a new outline.
+2. Run `npm run data:build`. The downloaded files already cover all of Hong Kong.
+3. Run `npm test`.
+
+This was tried once with the island and Kowloon together. The build finished in about 37 seconds, and 51 of the 53 unit tests of the time passed. The other two need a decision first:
+
+- **The Cross-Harbour Tunnel test** expects no way back, because on the island alone the tunnel is a dead end. With Kowloon it is not, so change that test and the matching tricky-spot text.
+- **One Kowloon flyover** clears the road below by 4.36 m. The test asks for 4.4 m. Check that crossing in `scripts/build-data.ts`. Do not lower the limit.
+
+The Kowloon result was not checked by eye.
+
+## Layout
+
+`src/m1-data` road graph, `m2-city` 3D city, `m3-car` car and mirrors, `m4-guide` signs, maps and warnings, `m5-routes` routing, `m6-spots` tricky spots, `m7-practice` quiz and progress, `m8-app` screens. See [PLAN.md](PLAN.md) and [DECISIONS.md](DECISIONS.md).
+
+## Data credits
+
+Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik.

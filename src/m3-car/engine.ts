@@ -8,7 +8,7 @@ export type View = 'driver' | 'chase' | 'bird';
 export class Engine {
   gl: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(62, 1, .3, 2600); car: Car; city: City; mirrors: Mirrors; body: THREE.Group; view: View = 'driver'; bird = { x: 0, z: 0, y: 0, r: 120, h: 0, sx: 0, sy: 0 };
   input: () => Input = () => ({ gas: 0, brake: 0, steer: 0 }); onFrame: ((dt: number) => void)[] = []; drive = true; asleep = false; fps = 60; paused = false; frames: number[] = [];
-  private last = 0; private ratio: number; private slow = 0; shifted = false; private chase = new THREE.Vector3(); private wheel: THREE.Object3D; private lands: any;
+  private last = 0; private ratio: number; private slow = 0; shifted = false; private chase = new THREE.Vector3(); private wheel: THREE.Object3D; lands: any;
   constructor(canvas: HTMLCanvasElement, public map: RoadMap, base: string) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.ratio = Math.min(devicePixelRatio, 1.75); const sky = new THREE.Color(0xc3dbe8); this.scene.background = sky; this.scene.fog = new THREE.Fog(sky, 350, 1250);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9484, 2.1)); const sun = new THREE.DirectionalLight(0xfff1dc, 2); sun.position.set(-.5, .9, .55); this.scene.add(sun);

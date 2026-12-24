@@ -12,6 +12,12 @@ export const AREAS: Area[] = [
     id: 'wan-chai', en: 'Wan Chai', zh: '灣仔', enabled: false,
     ring: [[114.163, 22.2895], [114.190, 22.2895], [114.193, 22.268], [114.163, 22.268]],
   },
+  {
+    // Next district. Set enabled to true, then run npm run data:build.
+    id: 'kowloon', en: 'Kowloon', zh: '九龍', enabled: false,
+    ring: [[114.135, 22.345], [114.190, 22.350], [114.240, 22.330], [114.245, 22.283], [114.215, 22.300], [114.190, 22.297],
+      [114.170, 22.291], [114.150, 22.298], [114.140, 22.310]],
+  },
 ];
 export const TILE = 500;          // metres per map square
 export const TERRAIN_STEP = 5;    // metres between terrain points
