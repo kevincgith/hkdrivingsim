@@ -12,7 +12,7 @@
 10. **Building heights.** 7,958 of 15,073 building outlines on the island have no height in OpenStreetMap, so theirs is estimated.
 11. **No roads added from OpenStreetMap.** It supplies only buildings, land cover, lane counts, and names missing from the Transport Department file. Such names are marked.
 12. **Speed limit.** Where none is recorded, the general 50 km/h limit is shown with a dotted ring and marked as not recorded.
-13. **Part-time turn bans** are treated as full-time when planning a route. The road guide shows their hours.
+13. **Part-time turn bans** are treated as full-time when planning a route. The road guide says that they apply only at certain times.
 14. **After a missed turn** the new route goes straight to the destination and drops any planned via-point.
 15. **Thin gaps between roads** (up to 4 m) are filled with plain concrete. The data does not say whether they are kerbs, dividers or painted areas.
 16. **Floating exit labels** are hidden from the mirrors, where they would appear back to front.
