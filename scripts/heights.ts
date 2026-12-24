@@ -15,6 +15,26 @@ export function readShore(dir = 'data/raw/ib1000'): [number, number][][] {
     for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) if (/<fme:CARTOHYDROLINETYPE>(HW|SW|CW)</.test(m)) for (const g of m.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number), l: [number, number][] = []; for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); if (l.length > 1) o.push(l); } }
   return o;
 }
+/** Slopes registered with the government and drawn on the 1:1000 maps. */
+export function readSlopes(dir = 'data/raw/ib1000'): [number, number][][] {
+  const o: [number, number][][] = []; if (!fs.existsSync(dir)) return o;
+  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/BMSslope.gml')); if (!e) continue;
+    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const l: [number, number][] = [], ring = m.split('</gml:exterior>')[0]; for (const g of ring.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number); for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); } if (l.length > 2) o.push(l); } }
+  return o;
+}
+/** Official building outlines with surveyed base and roof levels. Kinds: T tower, P podium, TS temporary. Open-sided shelters (OS) are left out, as a solid block would be wrong. */
+export interface Block { kind: string; base: number; roof: number; r: [number, number][][] }
+export function readBlocks(dir = 'data/raw/ib1000'): Block[] {
+  const o: Block[] = [], seen = new Set<string>(); if (!fs.existsSync(dir)) return o;
+  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/Building.gml')); if (!e) continue;
+    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const g = (k: string) => m.match(new RegExp(`<fme:${k}>([^<]*)<`))?.[1].trim() ?? '', kind = g('TYPEOFBUILDINGBLOCK'); if (kind === 'OS') continue;
+      // A building can have several separate parts, and a ring can be written as several joined pieces, straight and curved.
+      for (const patch of m.split('<gml:PolygonPatch').slice(1)) { const r = patch.split(/<gml:(?:exterior|interior)>/).slice(1).map(q => { const l: [number, number][] = []; for (const x of q.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = x[1].trim().split(/\s+/).map(Number); for (let i = 0; i + 2 < v.length; i += 3) { const e = v[i + 1] - ORIGIN.e, n = ORIGIN.n - v[i], w = l[l.length - 1]; if (!w || Math.hypot(w[0] - e, w[1] - n) > .01) l.push([e, n]); } } return l; }).filter(l => l.length > 3); if (!r.length) continue;
+      // Buildings on a sheet edge appear on both sheets.
+      const id = `${g('BUILDINGID')}/${r[0].length}/${Math.min(...r[0].map(q => q[0])).toFixed(1)}/${Math.min(...r[0].map(q => q[1])).toFixed(1)}`; if (seen.has(id)) continue; seen.add(id);
+      o.push({ kind, base: g('BASELEVEL') ? Number(g('BASELEVEL')) : NaN, roof: g('ROOFLEVEL') ? Number(g('ROOFLEVEL')) : NaN, r }); } } }
+  return o;
+}
 export interface Vert { h: number; d: number; w: number; /** Highest allowed, for tunnels under the ground. */ top?: number; nb: number[]; nl: number[] }
 type At = [a: number, b: number, t: number];
 export interface Problem {

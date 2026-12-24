@@ -52,7 +52,7 @@ export class Traffic {
   /** Footbridge pillars: lanes move over to pass beside them. A pillar that would close the road is left alone and counted in `tight`. */
   tight = 0; pillars(l: number[]) {
     const M = this.map; for (let i = 0; i < l.length; i += 2) { const x = l[i], z = l[i + 1]; let set = false, bad = false;
-      for (const q of M.near(x, z, 14)) { const e = M.edges[q.e]; if (e.st !== 0) continue; const p = M.pose(q.e * 2, q.s), a = (x - p.x) * p.fx + (z - p.z) * p.fz, r = (z - p.z) * p.fx - (x - p.x) * p.fz; if (Math.abs(r) > e.w / 2 + 2) continue; const n = this.near.get(q.e); if (n) n.push([q.s + a, r]); else this.near.set(q.e, [[q.s + a, r]]); }
+      for (const q of M.near(x, z, 14)) { const e = M.edges[q.e], mouth = (n: number) => M.at[n].some(k => M.edges[k].st === 0); if (e.st === 1 || (e.st === 2 && !(q.s < 15 && mouth(e.a)) && !(q.s > e.len - 15 && mouth(e.b)))) continue; const p = M.pose(q.e * 2, q.s), a = (x - p.x) * p.fx + (z - p.z) * p.fz, r = (z - p.z) * p.fx - (x - p.x) * p.fz; if (Math.abs(r) > e.w / 2 + 2) continue; const n = this.near.get(q.e); if (n) n.push([q.s + a, r]); else this.near.set(q.e, [[q.s + a, r]]); }
       for (const q of M.near(x, z, 14)) { const e = M.edges[q.e]; if (e.st !== 0 || q.d > e.w / 2 + .3) continue; const s = q.side < 0 ? 0 : 1, t = this.piers.get(q.e) ?? [0, 0], u = Math.max(t[s], e.w / 2 - q.d + .5), free = e.ow ? e.w - u - t[1 - s] : e.w / 2 - u; if (free < 2.6) { bad = true; continue; } t[s] = u; this.piers.set(q.e, t); set = true; } if (bad) this.tight++; if (set || bad) this.posts.push({ x, y: this.map.pose(M.near(x, z, 14)[0].e * 2, M.near(x, z, 14)[0].s).y, z, h: 0, L: .4, W: .4 }); }
     for (const [e, t] of this.piers) this.taken.set(e, [...t]);
   }

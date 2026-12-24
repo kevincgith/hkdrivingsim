@@ -42,6 +42,7 @@ export class Engine {
     const rx = -car.fz, rz = car.fx, cp = Math.cos(car.pitch), sp = Math.sin(car.pitch);
     if (this.view === 'driver') { cam.position.set(car.x + rx * .36 - car.fx * .1, Y + 1.36, car.z + rz * .36 - car.fz * .1); cam.lookAt(cam.position.x + car.fx * cp * 20, cam.position.y + sp * 20 - .5, cam.position.z + car.fz * cp * 20); }
     else { this.chase.set(car.x - car.fx * 7.5, Y + 3.3 - sp * 7.5, car.z - car.fz * 7.5); if (cam.position.distanceTo(this.chase) > 30) cam.position.copy(this.chase); else cam.position.lerp(this.chase, Math.min(1, dt * 7)); cam.lookAt(car.x + car.fx * 6, Y + 1.3 + sp * 6, car.z + car.fz * 6); }
+    this.city.clear.value = this.view === 'chase' ? 6 : 0;
     this.traffic.hideNear(this.view === 'chase' ? cam.position : null, car);
   }
 }

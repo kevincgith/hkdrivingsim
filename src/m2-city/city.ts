@@ -10,6 +10,7 @@ interface Square { group: THREE.Group; near: THREE.Object3D; far: THREE.Object3D
 export class City {
   group = new THREE.Group(); squares = new Map<string, Square>(); private wait = new Set<string>(); private missing = new Set<string>();
   private workers = [0, 1].map(() => new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' })); private turn = 0; private mats; private sea: THREE.Mesh; real: Real; private ready: Promise<void>;
+  /** How far ahead of the camera street furniture is faded, in metres. 0 turns it off. */ clear = { value: 0 };
   radius = 1000; private bldOn = true; set showBuildings(v: boolean) { if (v === this.bldOn) return; this.bldOn = v; this.real.group.visible = v; for (const s of this.squares.values()) { s.bld.visible = v; this.plains(s); } } get showBuildings() { return this.bldOn; } private lx = 1e9; private lz = 1e9; private queue: string[] = [];
   constructor(base: string, private tiles: Set<string>, aniso: number, bc = false, upload: (t: THREE.Texture) => void = () => {}) {
     const L = (o: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
@@ -22,6 +23,12 @@ export class City {
     // Built-up ground no source describes is paved like the pavements beside it. Green land keeps its soil texture.
     this.mats.t.onBeforeCompile = s => { s.uniforms.pave = { value: this.mats.w.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pave;').replace('#include <map_fragment>', `#include <map_fragment>
       vec4 slab = texture2D( pave, vMapUv * 4.5 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * slab.rgb, smoothstep( .0, .02, vColor.r - vColor.g ) );`); };
+    // Pavers give way to soil on planted ground, and to plain concrete on grey strips.
+    this.mats.w.onBeforeCompile = s => { s.uniforms.grass = { value: this.mats.t.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grass;').replace('#include <map_fragment>', `#include <map_fragment>
+      vec4 turf = texture2D( grass, vMapUv * .222 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * turf.rgb, smoothstep( .025, .0, vColor.r - vColor.g ) );`); };
+    // Posts, signals, signs and railings right between the following camera and the car fade out, so none blocks the view.
+    for (const m of [this.mats.g, this.mats.q, this.mats.f, ...this.mats.l]) m.onBeforeCompile = s => { s.uniforms.clear = this.clear; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNear;').replace('#include <project_vertex>', '#include <project_vertex>\nvNear = mvPosition.xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNear; uniform float clear;').replace('#include <map_fragment>', `#include <map_fragment>
+      if ( clear > 0. ) { float show = max( smoothstep( clear - 1., clear + .6, - vNear.z ), smoothstep( 1.3, 2.3, abs( vNear.x ) ) ); if ( show < 1. && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ) >= show ) discard; }`); };
     let left = this.workers.length, ok!: () => void; this.ready = new Promise(r => { ok = r; });
     for (const w of this.workers) w.onmessage = ev => { const d = ev.data; if (d.ready) return --left ? undefined : ok(); this.wait.delete(d.key); if (d.error) { this.missing.add(d.key); console.error(`Map square ${d.key} failed: ${d.error}`); this.pump(); return; } this.add(d); this.pump(); this.real.update(this.lx, this.lz); };
     for (const w of this.workers) w.postMessage({ init: new URL(base, location.href).href });
