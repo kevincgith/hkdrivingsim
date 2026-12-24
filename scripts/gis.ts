@@ -10,7 +10,7 @@ export async function toGeoJSON(file: string, vsi: string[], layer: string, args
   const key = createHash('md5').update(JSON.stringify([fs.statSync(file).size, fs.statSync(file).mtimeMs, layer, args])).digest('hex').slice(0, 12), cache = `data/raw/cache/${layer}-${key}.json`;
   if (fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache, 'utf8')).features;
   gdal ??= await (initGdalJs as any)({ path: 'node_modules/gdal3.js/dist/package', useWorker: false });
-  const r = await gdal.open(file, [], vsi);
+  const r = await gdal.open(fs.realpathSync(file), [], vsi);
   if (!r.datasets?.length) throw new Error(`cannot open ${file}: ${JSON.stringify(r.errors)}`);
   const out = await gdal.ogr2ogr(r.datasets[0], ['-f', 'GeoJSON', ...args, layer], `${path.basename(file).replace(/\W/g, '')}_${layer}`);
   const f = out.local;

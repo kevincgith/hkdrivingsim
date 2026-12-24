@@ -34,19 +34,20 @@ const speckle = (a: number, n: number, lo: number, hi: number, patches: number) 
   for (let i = 0; i < patches; i++) { const x = r() * 256, y = r() * 256, R = 20 + r() * 50, k = r() < .5 ? 0 : 255; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, R); q.addColorStop(0, `rgba(${k},${k},${k},.07)`); q.addColorStop(1, `rgba(${k},${k},${k},0)`); g.fillStyle = q; g.fillRect(0, 0, 256, 256); } }
   for (let i = 0; i < n; i++) { const k = lo + r() * (hi - lo); g.fillStyle = `rgba(${k},${k},${k},.55)`; g.fillRect(r() * 256, r() * 256, 1 + r() * 1.4, 1 + r() * 1.4); }
 });
-export const asphalt = (a: number) => speckle(a, 9000, 120, 255, 14);
+export const asphalt = (a: number) => speckle(a, 16000, 188, 250, 10);
 export const soil = (a: number) => speckle(a, 2600, 185, 250, 26);
-export const paving = (a: number) => make(128, 128, a, (g, r) => { g.fillStyle = '#b3b0a9'; g.fillRect(0, 0, 128, 128); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = 218 + r() * 30; g.fillStyle = `rgb(${k},${k - 3},${k - 8})`; g.fillRect(((i * 32 + (j % 2) * 16) % 128) + 1, j * 32 + 1, 30, 30); if (j % 2 && i === 3) g.fillRect(0, j * 32 + 1, 15, 30); } });
+/** Small concrete pavers, 25 by 12.5 cm, laid in half-bond. The four corner pixels are plain, for kerbs and other parts without a pattern. */
+export const paving = (a: number) => make(256, 256, a, (g, r) => { g.fillStyle = '#7d7973'; g.fillRect(0, 0, 256, 256); for (let j = 0; j < 16; j++) for (let i = -1; i < 8; i++) { const k = 158 + r() * 46, w = r() * 8; g.fillStyle = `rgb(${k + w},${k + w * .3},${k - 5})`; g.fillRect(i * 32 + (j % 2) * 16 + 1, j * 16 + 1, 30.5, 14.5); if (i < 0) g.fillRect(i * 32 + 256 + (j % 2) * 16 + 1, j * 16 + 1, 30.5, 14.5); } g.fillStyle = '#f2f1ee'; for (const x of [0, 254]) for (const y of [0, 254]) g.fillRect(x, y, 2, 2); });
 /** Soft daylight sky, hazy at the horizon so that it meets the fog. */
 export function sky(haze: string) {
-  const t = make(1024, 512, 1, (g, r) => { const q = g.createLinearGradient(0, 0, 0, 512); q.addColorStop(0, '#76a5d2'); q.addColorStop(.32, '#9cc1e0'); q.addColorStop(.49, haze); q.addColorStop(1, haze); g.fillStyle = q; g.fillRect(0, 0, 1024, 512);
-    for (let i = 0; i < 26; i++) { const x = r() * 1024, y = 90 + r() * 120, W = 50 + r() * 110; for (let k = 0; k < 9; k++) { const X = x + (r() - .5) * W * 1.5, Y = y + (r() - .5) * 14, R = 12 + r() * 26; for (const o of [-1024, 0, 1024]) { const c = g.createRadialGradient(X + o, Y, 0, X + o, Y, R); c.addColorStop(0, 'rgba(255,255,255,.2)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(X + o - R, Y - R, R * 2, R * 2); } } } });
+  const t = make(1024, 512, 1, (g, r) => { const q = g.createLinearGradient(0, 0, 0, 512); q.addColorStop(0, '#2f6fb5'); q.addColorStop(.25, '#5b97cf'); q.addColorStop(.4, '#a3c8e4'); q.addColorStop(.49, haze); q.addColorStop(1, haze); g.fillStyle = q; g.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 40; i++) { const x = r() * 1024, y = 120 + r() * 112, W = 40 + r() * 90; for (let k = 0; k < 26; k++) { const q = r() - .5, X = x + q * W * 1.6, Y = y - (1 - Math.abs(q) * 2) * r() * 14 + r() * 4, R = 4 + r() * 13; for (const o of [-1024, 0, 1024]) { const c = g.createRadialGradient(X + o, Y, 0, X + o, Y, R); c.addColorStop(0, 'rgba(255,255,255,.3)'); c.addColorStop(.6, 'rgba(250,252,255,.13)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(X + o - R, Y - R, R * 2, R * 2); } } } });
   t.mapping = THREE.EquirectangularReflectionMapping; return t;
 }
 
 /** Pavement railing: a 2 m panel of upright bars on a clear background. */
 export function railing(aniso: number) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d')!; g.fillStyle = '#8f9496'; g.fillRect(0, 4, 256, 9); g.fillRect(0, 104, 256, 7); for (let i = 0; i < 16; i++) g.fillRect(i * 16 + 5, 8, 5, 98); g.fillRect(0, 0, 9, 128);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d')!; g.fillStyle = 'rgba(150,155,158,.05)'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#a4a9ac'; g.fillRect(0, 2, 256, 13); g.fillRect(0, 98, 256, 10); for (let i = 0; i < 12; i++) g.fillRect(i * 21.333 + 7, 8, 7, 94); g.fillRect(0, 0, 14, 128);
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
 }
 /** Traffic light faces: vehicle signal on the left half, pedestrian signal on the right. Pedestrians cross while vehicles wait. */
@@ -62,9 +63,11 @@ export function leaves() {
   for (let i = 0; i < 1500; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * (92 + 22 * Math.sin(a * 5 + 1) + 10 * Math.sin(a * 11)), x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * .86, l = 22 + r() * 20 + (128 - y) * .09 + i / 1500 * 9; g.fillStyle = `hsl(${84 + r() * 26},${32 + r() * 16}%,${l}%)`; g.beginPath(); g.ellipse(x, y, 3 + r() * 5, 2 + r() * 3, r() * 3.14, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-export function foliage() {
-  const p: number[] = [], u: number[] = [], n: number[] = [], i: number[] = []; const card = (c: number[], a: number[], b: number[]) => { const k = p.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(c[0] + a[0] * x + b[0] * y, c[1] + a[1] * x + b[1] * y, c[2] + a[2] * x + b[2] * y); u.push((x + 1) / 2, (y + 1) / 2); n.push(0, 1, 0); } i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
-  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + .2, d = (k % 2 ? 1 : -1) * .35; card([Math.sin(a) * d, 4.6 + (k % 2) * .3, Math.cos(a) * d], [Math.cos(a) * 2.7, 0, -Math.sin(a) * 2.7], [0, 2.4, 0]); } card([0, 4.9, 0], [2.4, .3, 0], [0, 0, 2.4]);
+/** Leaf clumps set around a crown, lit as if it were a ball, so trees look round and full. `far` is a cheap version for a distance. */
+export function foliage(far = false) {
+  const p: number[] = [], u: number[] = [], n: number[] = [], i: number[] = [], mid = [0, 4.7, 0]; const card = (c: number[], a: number[], b: number[]) => { const k = p.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = [0, 1, 2].map(d => c[d] + a[d] * x + b[d] * y), m = q.map((v, d) => v - mid[d]), l = Math.hypot(...m) || 1; p.push(...q); u.push((x + 1) / 2, (y + 1) / 2); const N = [m[0] / l, m[1] / l + .45, m[2] / l], L = Math.hypot(...N); n.push(N[0] / L, N[1] / L, N[2] / L); } i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  if (far) { for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; card([0, 4.7, 0], [Math.cos(a) * 2.9, 0, -Math.sin(a) * 2.9], [0, 2.5, 0]); } card([0, 4.9, 0], [2.6, 0, 0], [0, 0, 2.6]); }
+  else { for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3 + .3; card([0, 4.7, 0], [Math.cos(a) * 2.5, 0, -Math.sin(a) * 2.5], [0, 2.3, 0]); } for (let k = 0; k < 9; k++) { const a = k * 2.4, h = 3.5 + (k % 3) * 1.25, R = k % 3 === 2 ? .9 : 1.6, S = 1.35 + (k % 2) * .25, t = .35 * (k % 2 ? 1 : -1); card([Math.cos(a) * R, h, Math.sin(a) * R], [-Math.sin(a) * S, t, Math.cos(a) * S], [Math.cos(a) * -.5, S, Math.sin(a) * -.5]); } card([0, 5.6, 0], [2, .2, 0], [0, 0, 2]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
 }
 

@@ -40,7 +40,9 @@ export class Traffic {
   private taken = new Map<number, [number, number]>(); private piers = new Map<number, [number, number]>(); posts: Body[] = [];
   /** Footbridge pillars: lanes move over to pass beside them. A pillar that would close the road is left alone and counted in `tight`. */
   tight = 0; pillars(l: number[]) {
-    const M = this.map; for (let i = 0; i < l.length; i += 2) { const x = l[i], z = l[i + 1]; let set = false, bad = false; for (const q of M.near(x, z, 14)) { const e = M.edges[q.e]; if (e.st !== 0 || q.d > e.w / 2 + .3) continue; const s = q.side < 0 ? 0 : 1, t = this.piers.get(q.e) ?? [0, 0], u = Math.max(t[s], e.w / 2 - q.d + .5), free = e.ow ? e.w - u - t[1 - s] : e.w / 2 - u; if (free < 2.6) { bad = true; continue; } t[s] = u; this.piers.set(q.e, t); set = true; } if (bad) this.tight++; if (set || bad) this.posts.push({ x, y: this.map.pose(M.near(x, z, 14)[0].e * 2, M.near(x, z, 14)[0].s).y, z, h: 0, L: .4, W: .4 }); }
+    const M = this.map; for (let i = 0; i < l.length; i += 2) { const x = l[i], z = l[i + 1]; let set = false, bad = false;
+      for (const q of M.near(x, z, 14)) { const e = M.edges[q.e]; if (e.st !== 0) continue; const p = M.pose(q.e * 2, q.s), a = (x - p.x) * p.fx + (z - p.z) * p.fz, r = (z - p.z) * p.fx - (x - p.x) * p.fz; if (Math.abs(r) > e.w / 2 + 2) continue; const n = this.near.get(q.e); if (n) n.push([q.s + a, r]); else this.near.set(q.e, [[q.s + a, r]]); }
+      for (const q of M.near(x, z, 14)) { const e = M.edges[q.e]; if (e.st !== 0 || q.d > e.w / 2 + .3) continue; const s = q.side < 0 ? 0 : 1, t = this.piers.get(q.e) ?? [0, 0], u = Math.max(t[s], e.w / 2 - q.d + .5), free = e.ow ? e.w - u - t[1 - s] : e.w / 2 - u; if (free < 2.6) { bad = true; continue; } t[s] = u; this.piers.set(q.e, t); set = true; } if (bad) this.tight++; if (set || bad) this.posts.push({ x, y: this.map.pose(M.near(x, z, 14)[0].e * 2, M.near(x, z, 14)[0].s).y, z, h: 0, L: .4, W: .4 }); }
     for (const [e, t] of this.piers) this.taken.set(e, [...t]);
   }
   /** `red` says whether a vehicle on this approach must stop at the end of its road. */
@@ -54,11 +56,21 @@ export class Traffic {
   private lanes(d: number) { const e = this.map.edges[d >> 1], [a, b] = this.room(d), n = Math.floor((b - a) / 2.9); return Math.max(1, Math.min(5, e.ow && e.ln ? Math.min(e.ln, n) : n)); }
   private offset(d: number, lane: number) { const n = this.lanes(d), [a, b] = this.room(d); return a + (Math.min(lane, n - 1) + .5) * (b - a) / n; }
   private fits(d: number, kind: number) { const e = this.map.edges[d >> 1], [a, b] = this.room(d); return b - a > (kind === 2 ? 3 : 2.25) && (kind !== 2 || e.w > 6); }
+  /** The strip between the following camera and the car. Vehicles in it are not drawn, so none can block the whole view. They still drive on. */
+  private sight: Body | null = null;
+  hideNear(eye: { x: number; y: number; z: number } | null, car: Car) { if (!eye) { this.sight = null; return; } const L = Math.max(1, Math.hypot(eye.x - car.x, eye.z - car.z) - 2.2), h = Math.atan2(car.x - eye.x, eye.z - car.z), k = L / 2; this.sight = { x: eye.x + Math.sin(h) * k, y: car.y, z: eye.z - Math.cos(h) * k, h, L: L + 1, W: 1.4 }; }
+  /** Pillars beside or on each road: distance along it and distance to its right. Vehicles ease over to pass through the nearest gap. */
+  private near = new Map<number, [number, number][]>();
+  private dodge(d: number, s: number, o: number, kind: number) {
+    const l = this.near.get(d >> 1); if (!l) return o; const e = this.map.edges[d >> 1], back = d & 1, S = back ? e.len - s : s, O = back ? -o : o, need = KINDS[kind].wid / 2 + .32, c = l.filter(q => Math.abs(q[0] - S) < 13); if (!c.length || c.every(q => Math.abs(q[1] - O) >= need)) return o;
+    const ok = c.flatMap(q => [q[1] - need, q[1] + need]).filter(v => Math.abs(v) < e.w / 2 + .5 && c.every(q => Math.abs(q[1] - v) > need - .01)).sort((a, b) => Math.abs(a - O) - Math.abs(b - O))[0]; if (ok === undefined) return o;
+    const t = Math.min(...c.filter(q => Math.abs(q[1] - O) < need).map(q => Math.max(0, Math.abs(q[0] - S) - 5) / 8)), w = 1 - Math.min(1, t), v = O + (ok - O) * w * w * (3 - 2 * w); return back ? -v : v;
+  }
   private pick(d: number, kind: number) { if (kind === 5) { const n = this.tracks[d].n; return n.length ? n[Math.floor(Math.random() * n.length)] : -1; } const n = this.map.next(d), g = n.filter(x => x !== (d ^ 1) && this.fits(x, kind)), k = g.length ? g : n; return k.length ? k[Math.floor(Math.random() * k.length)] : -1; }
   private len(d: number, kind: number) { return kind === 5 ? this.tracks[d].len : this.map.edges[d >> 1].len; }
   private pose(kind: number, d: number, s: number, lane: number) {
     if (kind === 5) { const t = this.tracks[d]; s = Math.max(0, Math.min(t.len, s)); let i = 1; while (i < t.c.length - 1 && t.c[i] < s) i++; const a = i * 2 - 2, k = (s - t.c[i - 1]) / (t.c[i] - t.c[i - 1] || 1), dx = t.p[a + 2] - t.p[a], dz = t.p[a + 3] - t.p[a + 1]; return { x: t.p[a] + dx * k, z: t.p[a + 1] + dz * k, y: NaN, h: Math.atan2(dx, -dz), p: 0 }; }
-    const e = this.map.edges[d >> 1], q = this.map.pose(d, Math.max(0, Math.min(e.len, s))), o = this.offset(d, lane); return { x: q.x - q.fz * o, z: q.z + q.fx * o, y: q.y, h: Math.atan2(q.fx, -q.fz), p: Math.atan(q.slope) };
+    const e = this.map.edges[d >> 1], q = this.map.pose(d, Math.max(0, Math.min(e.len, s))), o = this.dodge(d, s, this.offset(d, lane), kind); return { x: q.x - q.fz * o, z: q.z + q.fx * o, y: q.y, h: Math.atan2(q.fx, -q.fz), p: Math.atan(q.slope) };
   }
   private floor(m: Mover, y: number) { if (m.kind !== 5 && this.map.edges[m.dir >> 1].st !== 0) return y; const g = this.level.at(m.x, m.z); return isNaN(g) ? (isNaN(y) ? m.y : y) : g; }
   private body(m: Mover): Body { return { x: m.x, y: m.y, z: m.z, h: m.h, L: KINDS[m.kind].len, W: KINDS[m.kind].wid }; }
@@ -99,7 +111,7 @@ export class Traffic {
       const b = this.body(m), old = this.bodies[i]; for (let j = 0; j <= TOTAL; j++) { const o = this.bodies[j]; if (j === i || Math.abs(o.x - m.x) > 14 || Math.abs(o.z - m.z) > 14) continue; const g = overlap(b, o, .08); if (g > .02 && g > overlap(old, o, .08) + 1e-4) { Object.assign(m, was); m.v = 0; m.room = 0; return; } }
       m.y += (this.floor(m, t.y) - m.y) * Math.min(1, dt * 12); b.y = m.y; this.bodies[i] = b;
     });
-    const c = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < TOTAL; i++) { const m = this.movers[i]; this.P.set(m.x, m.y, m.z); this.Q.setFromEuler(this.E.set(m.p, -m.h, 0, 'YXZ')); if (m.live) { const o = this.mesh[m.kind], j = c[m.kind]++; o.setMatrixAt(j, this.M.compose(this.P, this.Q, this.S.set(1, 1, 1))); o.setColorAt(j, m.col); } this.P.y += .05; const q = m.live ? 1 : 0; this.shade.setMatrixAt(i, this.M.compose(this.P, this.Q, this.S.set((KINDS[m.kind].wid + .35) * q, q, (KINDS[m.kind].len + .3) * q))); }
+    const c = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < TOTAL; i++) { const m = this.movers[i]; this.P.set(m.x, m.y, m.z); this.Q.setFromEuler(this.E.set(m.p, -m.h, 0, 'YXZ')); const seen = m.live && !(this.sight && overlap(this.sight, this.body(m), .3)); if (seen) { const o = this.mesh[m.kind], j = c[m.kind]++; o.setMatrixAt(j, this.M.compose(this.P, this.Q, this.S.set(1, 1, 1))); o.setColorAt(j, m.col); } this.P.y += .05; const q = seen ? 1 : 0; this.shade.setMatrixAt(i, this.M.compose(this.P, this.Q, this.S.set((KINDS[m.kind].wid + .35) * q, q, (KINDS[m.kind].len + .3) * q))); }
     this.mesh.forEach((o, i) => { o.count = c[i]; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }); this.shade.count = TOTAL + this.parked.length; this.shade.instanceMatrix.needsUpdate = true;
   }
   /** Moves the player, but never into another vehicle. Backing away always works. */

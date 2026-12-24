@@ -1,3 +1,4 @@
+import { get } from '../m2-city/store';
 import type { RawEdge, RawNsr, RawTurn, RoadFile } from './types';
 
 /** A directed road: edge index * 2, plus 1 when travelling from b to a. */
@@ -87,6 +88,6 @@ export class RoadMap {
 }
 
 export async function loadRoads(url: string): Promise<RoadMap> {
-  const r = await fetch(url); if (!r.ok) throw new Error(`Map data missing (${r.status}). Run npm run data:fetch, then npm run data:build.`);
+  const r = await get(url); if (!r.ok) throw new Error(`Map data missing (${r.status}). Run npm run data:fetch, then npm run data:build.`);
   return new RoadMap(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json());
 }

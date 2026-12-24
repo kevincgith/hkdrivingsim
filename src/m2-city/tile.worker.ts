@@ -1,28 +1,36 @@
 /** Builds the geometry for one map square off the main thread. */
-import { gaps } from './gaps';
+import { get } from './store'; import { gaps } from './gaps';
 import { streets, type Atlas, type Shape, type StreetFile } from './streets';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
 import { inRing } from '../config/geo';
 
-let map: RoadMap, base = '', cover: number[][] = [], real = new Set<string>(), shapes: Record<string, Shape> = {}, atlas: Atlas = {}; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>();
+let map: RoadMap, base = '', cover: number[][] = [], real = new Set<string>(), shapes: Record<string, Shape> = {}, atlas: Atlas = {}; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>(); let stops: number[] = [];
 const HOLE = -32768, LIN = Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** 2.2));
 export class Buf {
   p: number[] = []; n: number[] = []; c: number[] = []; u: number[] = []; i: number[] = [];
   v(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: number[], u = 0, v = 0) { this.p.push(x, y, z); this.n.push(nx * 127, ny * 127, nz * 127); this.c.push(LIN[c[0] | 0], LIN[c[1] | 0], LIN[c[2] | 0]); this.u.push(u, v); return this.p.length / 3 - 1; }
   /** Textures lie flat over the map, or run up the face for upright surfaces. */
   quad(a: number[], b: number[], c: number[], d: number[], n: number[], col: number[], k = .25) { const flat = Math.abs(n[1]) > .5; let i = 0; for (const p of [a, b, c, d]) i = this.v(p[0], p[1], p[2], n[0], n[1], n[2], col, flat ? p[0] * k : (p[0] + p[2]) * k, flat ? p[2] * k : p[1] * k); i -= 3; this.i.push(i, i + 1, i + 2, i, i + 2, i + 3); }
-  out() { return { p: new Float32Array(this.p), n: new Int8Array(this.n), c: new Uint8Array(this.c), u: new Float32Array(this.u), i: new Uint32Array(this.i) }; }
+  out() { return { p: new Float32Array(this.p), n: new Int8Array(this.n), c: new Uint8Array(this.c), u: new Float32Array(this.u), i: new Uint32Array(this.i), s: new Float32Array() }; }
 }
 export type Mesh = ReturnType<Buf['out']>;
+/** Sorts the triangles into 4 blocks of 250 m, so blocks out of sight are not drawn. `s` holds, for each block in use, where it starts, how long it is, and the ball around it. */
+export function blocks(m: Mesh, x0: number, z0: number): Mesh {
+  const B = 2, W = TILE / B, T = m.i.length / 3, at = new Uint8Array(T), n = new Uint32Array(B * B + 1), q = (v: number) => Math.max(0, Math.min(B - 1, Math.floor(v / W)));
+  for (let t = 0; t < T; t++) { const a = m.i[t * 3] * 3, b = m.i[t * 3 + 1] * 3, c = m.i[t * 3 + 2] * 3; at[t] = q((m.p[a] + m.p[b] + m.p[c]) / 3 - x0) + B * q((m.p[a + 2] + m.p[b + 2] + m.p[c + 2]) / 3 - z0); n[at[t] + 1]++; }
+  for (let k = 0; k < B * B; k++) n[k + 1] += n[k]; const to = n.slice(), i = new Uint32Array(m.i.length), s: number[] = []; for (let t = 0; t < T; t++) { const o = to[at[t]]++ * 3; i[o] = m.i[t * 3]; i[o + 1] = m.i[t * 3 + 1]; i[o + 2] = m.i[t * 3 + 2]; }
+  for (let k = 0; k < B * B; k++) { if (n[k] === n[k + 1]) continue; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = n[k] * 3; j < n[k + 1] * 3; j++) for (let d = 0; d < 3; d++) { const v = m.p[i[j] * 3 + d]; if (v < lo[d]) lo[d] = v; if (v > hi[d]) hi[d] = v; } s.push(n[k] * 3, (n[k + 1] - n[k]) * 3, ...lo.map((v, d) => (v + hi[d]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); }
+  return { ...m, i, s: new Float32Array(s) };
+}
 const ASPHALT = [84, 86, 89], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WALL = [196, 192, 180], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
 
 /** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
 const STEEP = 4;
 function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number, st: number) {
   const b = new Buf(), M = (N - 1) / st + 1, g = (i: number, j: number) => { const v = hs[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))]; return v === HOLE ? NaN : v / 20; };
-  const COL = [[166, 161, 153], [98, 128, 82], [112, 146, 96], [84, 96, 98]];
+  const COL = [[186, 180, 172], [98, 128, 82], [112, 146, 96], [84, 96, 98]];
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const I = i * st, J = j * st, y = g(I, J), dx = (g(I + 1, J) - g(I - 1, J)) || 0, dz = (g(I, J + 1) - g(I, J - 1)) || 0, l = Math.hypot(dx, 2 * TERRAIN_STEP, dz);
     let k = cv[J * N + I]; if (!k && Math.hypot(dx, dz) > STEEP) k = 1; const c = COL[k], s = .95 + ((I * 7 + J * 13) % 11) / 110;
@@ -34,14 +42,14 @@ function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: numb
 
 /** Fronts: 0 homes, 1 glass towers, 2 offices, 3 ground-floor shops. The style is a guess from building type and height, not a survey. */
 function buildings(d: Int16Array, x0: number, z0: number) {
-  // The second set stands where Lands Department models exist, and is hidden once those have loaded.
-  const sets = [0, 1].map(() => [new Buf(), new Buf(), new Buf(), new Buf()]); let B = sets[0]; let k = 0, seed = 0;
+  // The other four sets, one for each 250 m block, stand where Lands Department models exist, and are hidden once those have loaded.
+  const sets = [0, 1, 2, 3, 4].map(() => [new Buf(), new Buf(), new Buf(), new Buf()]); let B = sets[0]; let k = 0, seed = 0;
   const PAL = [[232, 224, 210], [214, 220, 222], [236, 222, 196], [226, 212, 206], [212, 220, 206], [240, 236, 228], [222, 202, 182], [206, 214, 224], [228, 206, 190]], TINT = [[214, 228, 236], [196, 214, 220], [222, 230, 226], [186, 204, 222]];
   const wall = (b: Buf, A: Vector2, C: Vector2, y0: number, y1: number, n: number[], lo: number[], hi: number[], u: number, v0: number, v1: number) => { const a = b.v(A.x, y0, A.y, n[0], 0, n[1], lo, 0, v0); b.v(C.x, y0, C.y, n[0], 0, n[1], lo, u, v0); b.v(C.x, y1, C.y, n[0], 0, n[1], hi, u, v1); b.v(A.x, y1, A.y, n[0], 0, n[1], hi, 0, v1); b.i.push(a, a + 2, a + 1, a, a + 3, a + 2); };
   while (k < d.length) {
     const lo = d[k++] / 10, hi = d[k++] / 10, fl = d[k++], nr = d[k++], rings: Vector2[][] = [];
     for (let r = 0; r < nr; r++) { const n = d[k++], q: Vector2[] = []; for (let i = 0; i < n; i++) q.push(new Vector2(x0 + d[k++] / 10, z0 + d[k++] / 10)); if (ShapeUtils.isClockWise(q) !== (r > 0)) q.reverse(); rings.push(q); }
-    const mx = rings[0].reduce((a, p) => a + p.x, 0) / rings[0].length, mz = rings[0].reduce((a, p) => a + p.y, 0) / rings[0].length; B = sets[cover.some(c => mx > c[0] && mz > c[1] && mx < c[2] && mz < c[3]) ? 1 : 0];
+    const mx = rings[0].reduce((a, p) => a + p.x, 0) / rings[0].length, mz = rings[0].reduce((a, p) => a + p.y, 0) / rings[0].length; B = sets[cover.some(c => mx > c[0] && mz > c[1] && mx < c[2] && mz < c[3]) ? 1 + (mx - x0 >= TILE / 2 ? 1 : 0) + (mz - z0 >= TILE / 2 ? 2 : 0) : 0];
     seed = Math.floor((seed * 31 + Math.abs(rings[0][0].x * 7 + rings[0][0].y * 13)) % 997); const T = hi - lo, work = (fl & 7) === 1, style = work && T > 45 && seed % 3 ? 1 : work || (T > 20 && seed % 9 === 0) ? 2 : 0, pal = style === 1 ? TINT : PAL, sh = .9 + (seed % 13) / 100, c = pal[seed % pal.length].map(v => Math.min(255, v * sh)), dark = c.map(v => v * .66), roof = [150, 148, 142].map(v => v * sh), b = B[style], shop = T > 14 && !(fl & 16) ? lo + 6 : lo;
     for (const q of rings) for (let i = 0; i < q.length; i++) {
       const A = q[i], C = q[(i + 1) % q.length], dx = C.x - A.x, dz = C.y - A.y, l = Math.hypot(dx, dz); if (l < .05) continue; const n = [dz / l, -dx / l], plain = T < 5 || l < 1.5, U = Math.max(1, Math.round(l / 3.2)) / 4;
@@ -122,22 +130,23 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
   }
-  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot } = D ? streets(D, shapes, atlas, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array() };
+  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot } = D ? streets(D, shapes, atlas, stops, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array() };
   return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays, foot };
 }
 
 self.onmessage = async (ev: MessageEvent) => {
   const q = ev.data;
   if (q.init) {
-    base = q.init; map = await loadRoads(base + 'roads.bin'); cover = await fetch(base + 'b/index.json').then(r => (r.ok ? r.json() : { cover: [] })).then(i => i.cover).catch(() => []);
-    const js = (u: string) => fetch(base + u).then(r => (r.ok ? (u.endsWith('.bin') ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))) : r).json() : null)).catch(() => null), [ix, sy, at] = await Promise.all([js('s/index.json'), js('s/sym.bin'), js('s/signs.json')]); if (ix && sy) { real = new Set(ix); shapes = sy; atlas = at ?? {}; } const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
+    base = q.init; map = await loadRoads(base + 'roads.bin'); cover = await get(base + 'b/index.json').then(r => (r.ok ? r.json() : { cover: [] })).then(i => i.cover).catch(() => []);
+    const js = (u: string) => get(base + u).then(r => (r.ok ? (u.endsWith('.bin') ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))) : r).json() : null)).catch(() => null), [ix, sy, at] = await Promise.all([js('s/index.json'), js('s/sym.bin'), js('s/signs.json')]); if (ix && sy) { stops = await js('s/stops.json') ?? []; real = new Set(ix); shapes = sy; atlas = at ?? {}; } const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
     for (const e of map.edges) for (let i = 1; i < e.cum.length; i++) add(byTile, `${Math.floor((e.pts[i * 3] + e.pts[i * 3 - 3]) / 2 / TILE)}_${Math.floor((e.pts[i * 3 + 2] + e.pts[i * 3 - 1]) / 2 / TILE)}`, e.i);
     map.nodes.forEach((p, i) => add(nodeTile, `${Math.floor(p[0] / TILE)}_${Math.floor(p[1] / TILE)}`, i)); postMessage({ ready: true }); return;
   }
   try {
-    const r = await fetch(`${base}t/${q.key}.bin`); if (!r.ok) throw new Error(String(r.status)); const b = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const r = await get(`${base}t/${q.key}.bin`); if (!r.ok) throw new Error(String(r.status)); const b = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const [N, L] = new Int32Array(b, 0, 2), hs = new Int16Array(b, 8, N * N), bd = new Int16Array(b.slice(8 + N * N * 2, 8 + N * N * 2 + L * 2)), cv = new Uint8Array(b, 8 + N * N * 2 + L * 2, N * N), [tx, tz] = q.key.split('_').map(Number);
-    const D: StreetFile | null = real.has(q.key) ? await fetch(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const [b0, b1, b2, b3, b4, b5, b6, b7] = buildings(bd, tx * TILE, tz * TILE); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, cv, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, cv, N, tx * TILE, tz * TILE, 4), b0, b1, b2, b3, b4, b5, b6, b7, ...st, tr: tr0, hs: hs.slice() };
+    const D: StreetFile | null = real.has(q.key) ? await get(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const blds = Object.fromEntries(buildings(bd, tx * TILE, tz * TILE).map((m, i) => ['b' + i, m])); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, cv, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, cv, N, tx * TILE, tz * TILE, 4), ...blds, ...st, tr: tr0, hs: hs.slice() };
+    for (const k of ['t', 'm', 'w', 'r', 'f', 'g']) o[k] = blocks(o[k] as Mesh, tx * TILE, tz * TILE);
     const tr: ArrayBuffer[] = []; for (const v of Object.values(o)) if (v instanceof Int16Array || v instanceof Float32Array) tr.push(v.buffer as ArrayBuffer); else for (const a of Object.values(v)) tr.push(a.buffer as ArrayBuffer);
     (postMessage as any)({ key: q.key, ...o }, tr);
   } catch (e) { postMessage({ key: q.key, error: String(e) }); }

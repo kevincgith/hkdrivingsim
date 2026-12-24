@@ -75,6 +75,6 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 - `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed.
 - `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` makes photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`. Add `--bridges` to fetch the footbridges of a sheet.
 - Sheets in use: 11-SW-8D, 10D, 13C, 14B, 15A, 15B, 23D and 15-NW-4A.
-- `npm run trams:build` makes the tram tracks. `npm run test:drive` drives for two minutes in each of five places and checks for holes, overlaps and lost surface.
+- `npm run trams:build` makes the tram tracks and `npm run stops:build` the bus stops, both from OpenStreetMap. `npm run test:drive` drives for two minutes in each of five places and checks for holes, overlaps and lost surface.
 
 Sources: Open3Dhk (3d.map.gov.hk) and iB1000 Digital Topographic Map, Lands Department; Traffic Aids Drawings (2nd Generation), Transport Department. The Government of the Hong Kong Special Administrative Region owns the intellectual property in this data. Sign artwork: public-domain files on Wikimedia Commons.
