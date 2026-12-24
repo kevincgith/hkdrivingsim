@@ -1,6 +1,7 @@
 import { sky } from '../m2-city/textures';
 import * as THREE from 'three';
 import { Heights } from '../m1-data/height';
+import { People } from './people';
 import { Traffic } from './traffic';
 import { makeCar } from './body';
 import type { RoadMap } from '../m1-data/graph';
@@ -16,18 +17,18 @@ export class Engine {
   /** The city does not move, so its shadows are redrawn only when the car has gone some way or new squares arrive. */
   private shade() { const c = this.view === 'bird' ? this.bird : this.car, v = this.city.version; if (Math.hypot(c.x - this.lit.x, c.z - this.lit.z) < 30 && v === this.lit.v) return; this.lit = { x: c.x, z: c.z, v }; this.sun.target.position.set(c.x, c.y, c.z); this.sun.position.set(c.x - 210, c.y + 380, c.z + 230); this.gl.shadowMap.needsUpdate = true; }
   private last = 0; private ratio: number; private slow = 0; shifted = false; private chase = new THREE.Vector3(); private wheel: THREE.Object3D; lands: any;
-  traffic: Traffic; private level: Heights; private lift = 0; private clock = 0;
+  traffic: Traffic; people: People; private level: Heights; private lift = 0; private clock = 0;
   constructor(canvas: HTMLCanvasElement, public map: RoadMap, base: string) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.ratio = Math.min(devicePixelRatio, 1.75); this.scene.background = sky('#d3dfe6'); this.scene.fog = new THREE.Fog(0xd3dfe6, 260, 1250); this.gl.shadowMap.enabled = true; this.gl.shadowMap.autoUpdate = false;
     this.scene.add(new THREE.HemisphereLight(0xf2f3f2, 0xa8a294, 2.5)); const sun = this.sun; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .25; sun.shadow.bias = -.0004; const S = sun.shadow.camera; S.left = S.bottom = -190; S.right = S.top = 190; S.near = 1; S.far = 900; this.scene.add(sun, sun.target);
-    this.city = new City(base, map.tiles, Math.min(8, this.gl.capabilities.getMaxAnisotropy())); this.scene.add(this.city.group); this.car = new Car(map); this.level = new Heights(map); this.traffic = new Traffic(map, this.level, d => this.city.red(map, d)); this.scene.add(this.traffic.group); fetch(base + 's/trams.json').then(r => (r.ok ? r.json() : [])).then(t => this.traffic.rails(t)).catch(() => {}); this.city.onBays = b => this.traffic.bays(b); this.mirrors = new Mirrors(id => document.querySelector(`[data-mirror=${id}]`)); const b = makeCar(); this.body = b.group; this.wheel = b.wheel; this.scene.add(this.body);
+    this.city = new City(base, map.tiles, Math.min(8, this.gl.capabilities.getMaxAnisotropy()), this.gl.extensions.has('WEBGL_compressed_texture_s3tc') && this.gl.extensions.has('WEBGL_compressed_texture_s3tc_srgb')); this.scene.add(this.city.group); this.car = new Car(map); this.level = new Heights(map); this.traffic = new Traffic(map, this.level, d => this.city.red(map, d)); this.scene.add(this.traffic.group); fetch(base + 's/trams.json').then(r => (r.ok ? r.json() : [])).then(t => this.traffic.rails(t)).catch(() => {}); this.people = new People(this.level); this.scene.add(this.people.group); this.city.onBays = (b, f) => { this.traffic.bays(b); this.people.paths(f); }; this.mirrors = new Mirrors(id => document.querySelector(`[data-mirror=${id}]`)); const b = makeCar(); this.body = b.group; this.wheel = b.wheel; this.scene.add(this.body);
     this.cam.layers.enable(1); addEventListener('resize', () => this.size()); this.size();
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('/landsd/status').then(r => (r.ok ? r.json() : null)).then(async s => { if (!s?.key) return; const { LandsTiles } = await import('../m2-city/landsd'); this.lands = new LandsTiles(this.cam, this.gl); this.scene.add(this.lands.group); }).catch(() => {});
   }
   size() { const c = this.gl.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 74 : 62; this.cam.updateProjectionMatrix(); }
   start() { const f = (t: number) => { requestAnimationFrame(f); const dt = Math.min(.1, (t - this.last) / 1000 || .016); this.last = t; if (document.hidden || this.asleep) return; this.step(dt); }; requestAnimationFrame(f); }
   step(dt: number) {
-    if (this.drive && !this.paused) this.traffic.drive(this.car, dt, this.input()); if (!this.paused && this.view !== 'bird') this.traffic.update(dt, this.car); for (const f of this.onFrame) f(dt);
+    if (this.drive && !this.paused) this.traffic.drive(this.car, dt, this.input()); const there = this.city.has(this.car.x, this.car.z); this.traffic.group.visible = this.people.group.visible = there && this.view !== 'bird'; if (!this.paused && this.view !== 'bird' && there) { this.traffic.update(dt, this.car); this.people.update(dt, this.car.x, this.car.z); } for (const f of this.onFrame) f(dt);
     const { car, cam } = this; this.place(dt); this.city.tick(this.clock += dt); this.city.group.userData.bird = this.view === 'bird'; this.city.showBuildings = !this.lands && this.view !== 'bird'; this.city.update(this.view === 'bird' ? this.bird.x : car.x, this.view === 'bird' ? this.bird.z : car.z); this.lands?.update(car.x, car.z); this.shade();
     if (this.mirrors.enabled && this.view !== 'bird') this.mirrors.shoot(this.gl, this.scene, car, this.body); this.gl.render(this.scene, cam); if (this.mirrors.enabled && this.view !== 'bird') this.mirrors.draw(this.gl);
     this.fps += (1 / Math.max(dt, .001) - this.fps) * .05; this.frames.push(dt); if (this.frames.length > 600) this.frames.shift();

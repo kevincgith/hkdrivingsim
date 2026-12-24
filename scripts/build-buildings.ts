@@ -1,43 +1,77 @@
 /**
  * Packs the fetched Lands Department buildings into small files the app can stream: public/data/b/<square>.bin and <square>_<n>.webp.
- * Each photo keeps only the part its building uses, sized by how much wall it covers, and many share one sheet of pictures.
+ * Every photo is cut into its separate wall pieces. Walls near a road keep the most detail up to first-floor height, upper walls less, roofs least.
+ * Usage: npm run buildings:build [-- square ...]
  */
-import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import sharp, { type OverlayOptions, type Sharp } from 'sharp'; import { ORIGIN, TILE } from '../src/config/areas';
-const SRC = 'data/raw/b3d', OUT = 'public/data/b', SHEET = 2048, PAD = 2, UNIT = .02;
-interface Part { p: number[]; n: number[]; u: number[]; i: number[]; img: string; box: number[]; px: number; col: number[] | null }
-const squares = new Map<string, Part[]>(), cover: number[][] = []; let count = 0;
-for (const sheet of fs.existsSync(SRC) ? fs.readdirSync(SRC).filter(s => !s.startsWith('.')) : []) {
+import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import sharp from 'sharp'; import { execFile } from 'node:child_process'; import { nodeRoads } from './roads-node'; import { ORIGIN, TILE } from '../src/config/areas';
+const SRC = 'data/raw/b3dfull', OUT = 'public/data/b', SHEET = 2048, PAD = 2, UNIT = .02;
+interface Part { p: number[]; n: number[]; u: number[]; i: number[]; img: string; box: number[]; w: number; h: number; col: number[] | null }
+const STREET = 7.5, map = nodeRoads(), roadNear = (x: number, z: number) => map.near(x, z, 45).some(h => map.edges[h.e].st !== 2 && h.d - map.edges[h.e].w / 2 < 22), sizes = new Map<string, [number, number]>(); // STREET: metres above the ground that count as street level
+type V = [x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number];
+/** Cuts a triangle at height y and returns the pieces below and above. */
+function cutAt(t: V[], y: number): [V[][], V[][]] { const lo: V[] = [], hi: V[] = []; for (let i = 0; i < 3; i++) { const a = t[i], b = t[(i + 1) % 3]; (a[1] <= y ? lo : hi).push(a); if ((a[1] <= y) !== (b[1] <= y)) { const k = (y - a[1]) / (b[1] - a[1]), m = a.map((v, j) => v + (b[j] - v) * k) as V; lo.push(m); hi.push(m); } } const fan = (l: V[]) => Array.from({ length: Math.max(0, l.length - 2) }, (_, i) => [l[0], l[i + 1], l[i + 2]]); return [fan(lo), fan(hi)]; }
+const area3 = (t: V[]) => { const r = [0, 1, 2].map(j => t[1][j] - t[0][j]), s = [0, 1, 2].map(j => t[2][j] - t[0][j]); return Math.hypot(r[1] * s[2] - r[2] * s[1], r[2] * s[0] - r[0] * s[2], r[0] * s[1] - r[1] * s[0]) / 2; };
+/** Groups triangles that touch in the photo, then gives each group its own piece of picture. */
+function pieces(tris: V[][], img: string, W: number, H: number, col: number[] | null, want: (t: V[]) => number): Part[] {
+  const by = new Map<number, V[][]>(); for (const t of tris) { const d = want(t); by.set(d, []); } for (const t of tris) by.get(want(t))!.push(t); const out: Part[] = [];
+  for (const [d, l] of by) {
+    const up = l.map((_, i) => i), find = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, seen = new Map<string, number>(); l.forEach((t, i) => { for (const v of t) { const k = `${Math.round(v[6] * W * 2)}_${Math.round(v[7] * H * 2)}`, o = seen.get(k); if (o === undefined) seen.set(k, i); else up[find(i)] = find(o); } });
+    const g = new Map<number, V[][]>(); l.forEach((t, i) => { const r = find(i), a = g.get(r); if (a) a.push(t); else g.set(r, [t]); });
+    for (const G of g.values()) { let A = 0, B = 0, u0 = 1, v0 = 1, u1 = 0, v1 = 0; const p: number[] = [], n: number[] = [], u: number[] = [], i: number[] = [], ix = new Map<string, number>(); for (const t of G) { A += area3(t); B += Math.abs((t[1][6] - t[0][6]) * (t[2][7] - t[0][7]) - (t[1][7] - t[0][7]) * (t[2][6] - t[0][6])) / 2 * W * H; for (const v of t) { const k = v.map(q => q.toFixed(3)).join() + v[6].toFixed(5) + v[7].toFixed(5); let j = ix.get(k); if (j === undefined) { j = p.length / 3; ix.set(k, j); p.push(v[0], v[1], v[2]); n.push(v[3], v[4], v[5]); u.push(v[6], v[7]); u0 = Math.min(u0, v[6]); u1 = Math.max(u1, v[6]); v0 = Math.min(v0, v[7]); v1 = Math.max(v1, v[7]); } i.push(j); } }
+      const box = [u0, v0, u1, v1].map(q => Math.max(0, Math.min(1, q))), k = Math.min(1, B > 0 ? Math.sqrt(A / B) * d : 1), size = (q: number) => Math.max(2, Math.min(MAXPX, Math.ceil(q * k))); out.push({ p, n, u, i, img, box, w: size((box[2] - box[0]) * W), h: size((box[3] - box[1]) * H), col }); }
+  } return out;
+}
+const MAXPX = 1000;
+const only = process.argv.slice(2), child = process.env.BUILDINGS_SHARD !== undefined;
+// The main run finds the squares, then lets a few helpers pack them side by side.
+const squareOf = (m: number[]) => `${Math.floor((m[12] - ORIGIN.e) / TILE)}_${Math.floor((m[14] + ORIGIN.n) / TILE)}`; const squares = new Map<string, Part[]>(), cover: number[][] = [], tally = new Map<string, number>(); let count = 0;
+for (const sheet of fs.existsSync(SRC) ? fs.readdirSync(SRC).filter(s => fs.existsSync(`${SRC}/${s}/done`)) : []) {
   const cell = new Map<string, number>();
   for (const f of fs.readdirSync(`${SRC}/${sheet}`).filter(f => f.endsWith('.json.gz'))) {
     const id = f.slice(0, -8), { m, prims } = JSON.parse(gunzipSync(fs.readFileSync(`${SRC}/${sheet}/${f}`)).toString()); count++;
-    const cx = m[12] - ORIGIN.e, cz = m[14] + ORIGIN.n, key = `${Math.floor(cx / TILE)}_${Math.floor(cz / TILE)}`, c = `${Math.floor((m[12] - 836000) / 750)}_${Math.floor((-m[14] - 815000) / 600)}`; cell.set(c, (cell.get(c) ?? 0) + 1);
-    for (const q of prims) {
-      const p: number[] = [], n: number[] = []; for (let i = 0; i < q.p.length; i += 3) { const [x, y, z] = [q.p[i], q.p[i + 1], q.p[i + 2]], [a, b, d] = [q.n[i], q.n[i + 1], q.n[i + 2]]; p.push(m[0] * x + m[4] * y + m[8] * z + cx, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + cz); n.push(m[0] * a + m[4] * b + m[8] * d, m[1] * a + m[5] * b + m[9] * d, m[2] * a + m[6] * b + m[10] * d); }
-      let area = 0; for (let i = 0; i < q.i.length; i += 3) { const [A, B, C] = [q.i[i] * 3, q.i[i + 1] * 3, q.i[i + 2] * 3], v = (k: number) => [p[k] - p[A], p[k + 1] - p[A + 1], p[k + 2] - p[A + 2]], r = v(B), s = v(C); area += Math.hypot(r[1] * s[2] - r[2] * s[1], r[2] * s[0] - r[0] * s[2], r[0] * s[1] - r[1] * s[0]) / 2; }
-      const img = q.img < 0 || !q.u.length ? '' : `${SRC}/${sheet}/${id}_${q.img}.webp`, box = [1, 1, 0, 0]; for (let i = 0; i < q.u.length; i += 2) { box[0] = Math.min(box[0], q.u[i]); box[1] = Math.min(box[1], q.u[i + 1]); box[2] = Math.max(box[2], q.u[i]); box[3] = Math.max(box[3], q.u[i + 1]); } for (let k = 0; k < 4; k++) box[k] = Math.max(0, Math.min(1, box[k]));
-      const l = squares.get(key) ?? []; l.push({ p, n, u: q.u, i: q.i, img, box, px: !img ? 32 : area > 2200 ? 512 : area > 350 ? 256 : 128, col: q.col }); squares.set(key, l);
+    const cx = m[12] - ORIGIN.e, cz = m[14] + ORIGIN.n, key = squareOf(m), c = `${Math.floor((m[12] - 836000) / 750)}_${Math.floor((-m[14] - 815000) / 600)}`; cell.set(c, (cell.get(c) ?? 0) + 1); const seen = tally.get(key) ?? 0; tally.set(key, seen + 1); if (!child || !only.includes(key)) continue;
+    let base = 1e9; const all: { t: V[]; img: string; col: number[] | null }[] = []; for (const q of prims) {
+      const vs: V[] = []; for (let i = 0; i < q.p.length; i += 3) { const [x, y, z] = [q.p[i], q.p[i + 1], q.p[i + 2]], [a, b, d] = [q.n[i], q.n[i + 1], q.n[i + 2]]; vs.push([m[0] * x + m[4] * y + m[8] * z + cx, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + cz, m[0] * a + m[4] * b + m[8] * d, m[1] * a + m[5] * b + m[9] * d, m[2] * a + m[6] * b + m[10] * d, q.u[i / 3 * 2] ?? 0, q.u[i / 3 * 2 + 1] ?? 0]); }
+      base = Math.min(base, ...vs.map(v => v[1])); const img = q.img < 0 || !q.u.length ? '' : `${SRC}/${sheet}/${id}_${q.img}.webp`; for (let i = 0; i < q.i.length; i += 3) all.push({ t: [vs[q.i[i]], vs[q.i[i + 1]], vs[q.i[i + 2]]], img, col: q.col });
     }
+    const groups = new Map<string, { t: V[][]; col: number[] | null }>(); for (const { t, img, col } of all) { const k = img || `c${JSON.stringify(col)}`, g = groups.get(k) ?? { t: [], col }; g.t.push(t); groups.set(k, g); }
+    const l = squares.get(key) ?? []; for (const [k, g] of groups) {
+      const img = k[0] === 'c' ? '' : k; let W = 1, H = 1; if (img) { const M = await sharp(img).metadata(); W = M.width!; H = M.height!; sizes.set(img, [W, H]); }
+      const tris = !img ? g.t : g.t.flatMap(t => { const y = base + STREET, lo = Math.min(t[0][1], t[1][1], t[2][1]), hi = Math.max(t[0][1], t[1][1], t[2][1]); return lo < y && hi > y && roadNear((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3) ? cutAt(t, y).flat() : [t]; });
+      const dens = new Map<V[], number>(); for (const t of tris) { const x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3, top = Math.max(t[0][1], t[1][1], t[2][1]), flat = Math.abs(t[0][4] + t[1][4] + t[2][4]) / 3 > .8, near = roadNear(x, z); dens.set(t, flat ? (top < base + STREET ? 6 : 1.6) : !near ? 3 : top <= base + STREET + .1 ? 24 : top < base + 30 ? 8 : 4.5); }
+      l.push(...pieces(tris, img, W, H, g.col, t => (img ? dens.get(t)! : 1)));
+    } squares.set(key, l);
   }
   const best = [...cell].sort((a, b) => b[1] - a[1])[0]; if (!best) continue; const [i, j] = best[0].split('_').map(Number), x0 = 836000 + i * 750 - ORIGIN.e, z1 = ORIGIN.n - (815000 + j * 600); cover.push([x0, z1 - 600, x0 + 750, z1]);
 }
-fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true }); const tiles: Record<string, number> = {}; let bytes = 0;
+if (!child) {
+  const t0 = Date.now(), full = !only.length; if (full) fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true }); const todo = [...tally].filter(([k]) => full || only.includes(k)).sort((a, b) => b[1] - a[1]).map(t => t[0]), got: Record<string, number> = full ? {} : JSON.parse(fs.readFileSync(`${OUT}/index.json`, 'utf8')).tiles; let bad = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => { while (todo.length) { const k = todo.shift()!; await new Promise<void>(done => execFile('npx', ['tsx', 'scripts/build-buildings.ts', k], { env: { ...process.env, BUILDINGS_SHARD: '1' }, maxBuffer: 1e8 }, (e, out, err) => { const m = /^SHEETS (\d+)$/m.exec(out); if (e || !m) { bad++; console.log(k, 'FAILED', err.slice(0, 400)); } else got[k] = Number(m[1]); done(); })); } }));
+  fs.writeFileSync(`${OUT}/index.json`, JSON.stringify({ unit: UNIT, cover, tiles: got })); const size = fs.readdirSync(OUT).reduce((s, f) => s + fs.statSync(`${OUT}/${f}`).size, 0); console.log(`${count} buildings, ${Object.keys(got).length} squares, ${Object.values(got).reduce((a, b) => a + b, 0)} picture sheets, ${(size / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`, JSON.stringify(got)); process.exit(bad ? 1 : 0);
+}
+const tiles: Record<string, number> = {}; 
 for (const [key, parts] of squares) {
-  const [tx, tz] = key.split('_').map(Number); parts.sort((a, b) => b.px - a.px); const sheets: { free: number[][]; pics: OverlayOptions[]; parts: Part[]; at: number[][] }[] = [];
-  // Square slots, halved as needed: the free list always holds power-of-two squares.
-  const slot = (px: number): [number, number, number] => { for (let s = 0; ; s++) { sheets[s] ??= { free: [[0, 0, SHEET]], pics: [], parts: [], at: [] }; const F = sheets[s].free; let b = -1; F.forEach((f, i) => { if (f[2] >= px && (b < 0 || f[2] < F[b][2])) b = i; }); if (b < 0) continue; let [x, y, w] = F.splice(b, 1)[0]; while (w > px) { w /= 2; F.push([x + w, y, w], [x, y + w, w], [x + w, y + w, w]); } return [s, x, y]; } };
-  for (const q of parts) {
-    const [s, x, y] = slot(q.px), w = q.px - PAD * 2; let im: Sharp;
-    if (q.img) { const M = (await sharp(q.img).metadata()).width!, L = Math.min(M - 1, Math.floor(q.box[0] * M)), T = Math.min(M - 1, Math.floor(q.box[1] * M)), R = Math.max(L + 1, Math.ceil(q.box[2] * M)), B = Math.max(T + 1, Math.ceil(q.box[3] * M)); q.box = [L / M, T / M, R / M, B / M]; im = sharp(await sharp(q.img).extract({ left: L, top: T, width: R - L, height: B - T }).toBuffer()).resize(w, w, { fit: 'fill' }); }
-    else { const c = (q.col ?? [.7, .7, .68]).map((v: number) => Math.round(255 * v ** (1 / 2.2))); im = sharp({ create: { width: w, height: w, channels: 3, background: { r: c[0], g: c[1], b: c[2] } } }); }
-    sheets[s].pics.push({ input: await im.extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, extendWith: 'copy' }).png({ compressionLevel: 1 }).toBuffer(), left: x, top: y }); sheets[s].parts.push(q); sheets[s].at.push([x + PAD, y + PAD, w]);
+  const [tx, tz] = key.split('_').map(Number); const sheets: { y: number; rows: { y: number; h: number; x: number }[]; px: Buffer; parts: Part[]; at: number[][] }[] = [];
+  // Rows of similar height, tallest first.
+  const slot = (w: number, h: number): [number, number, number] => { for (let s = 0; ; s++) { const S = (sheets[s] ??= { y: 0, rows: [], px: Buffer.alloc(SHEET * SHEET * 3, 138), parts: [], at: [] }), r = S.rows.find(r => r.h >= h && r.h <= h * 1.35 + 4 && r.x + w <= SHEET) ?? (S.y + h <= SHEET ? (S.rows.push({ y: S.y, h, x: 0 }), (S.y += h), S.rows[S.rows.length - 1]) : S.rows.find(r => r.h >= h && r.x + w <= SHEET)); if (!r) continue; const x = r.x; r.x += w; return [s, x, r.y]; } };
+  const jobs = new Map<string, Part[]>(), pic = new Map<Part, Buffer>(); for (const q of parts) jobs.set(q.img, [...(jobs.get(q.img) ?? []), q]);
+  const fit = (d: Buffer, w: number, h: number, W: number, H: number) => sharp(d, { raw: { width: w, height: h, channels: 3 } }).resize(W, H, { fit: 'fill' }).raw().toBuffer();
+  for (const [img, l] of jobs) {
+    if (!img) { for (const q of l) { const c = (q.col ?? [.7, .7, .68]).map((v: number) => Math.round(255 * v ** (1 / 2.2))); q.w = q.h = 2; pic.set(q, Buffer.from([...c, ...c, ...c, ...c])); } continue; }
+    const [M, N] = sizes.get(img)!, raw = await sharp(img).removeAlpha().raw().toBuffer();
+    for (let n = 0; n < l.length; n += 64) await Promise.all(l.slice(n, n + 64).map(async q => {
+      const L = Math.min(M - 1, Math.floor(q.box[0] * M)), T = Math.min(N - 1, Math.floor(q.box[1] * N)), R = Math.max(L + 1, Math.ceil(q.box[2] * M)), B = Math.max(T + 1, Math.ceil(q.box[3] * N)), w = R - L, h = B - T; q.box = [L / M, T / N, R / M, B / N]; const c = Buffer.allocUnsafe(w * h * 3); for (let j = 0; j < h; j++) raw.copy(c, j * w * 3, ((T + j) * M + L) * 3, ((T + j) * M + R) * 3);
+      let d = w === q.w && h === q.h ? c : await fit(c, w, h, q.w, q.h); // Many source photos are soft: halve the piece while that loses next to nothing.
+      while (q.w > 12 && q.h > 12) { const W = q.w >> 1, H = q.h >> 1, s = await fit(d, q.w, q.h, W, H), back = await fit(s, W, H, q.w, q.h); let e = 0; for (let i = 0; i < d.length; i++) e += (d[i] - back[i]) ** 2; if (Math.sqrt(e / d.length) > 3.4) break; d = s; q.w = W; q.h = H; } pic.set(q, d); }));
   }
+  parts.sort((a, b) => b.h - a.h || b.w - a.w); for (const q of parts) { const [s, x, y] = slot(q.w + PAD * 2, q.h + PAD * 2), d = pic.get(q)!, S = sheets[s].px; sheets[s].parts.push(q); sheets[s].at.push([x + PAD, y + PAD, q.w, q.h]); for (let j = 0; j < q.h + PAD * 2; j++) { const v = Math.max(0, Math.min(q.h - 1, j - PAD)); for (let i = 0; i < q.w + PAD * 2; i++) { const u = Math.max(0, Math.min(q.w - 1, i - PAD)), o = ((y + j) * SHEET + x + i) * 3, f = (v * q.w + u) * 3; S[o] = d[f]; S[o + 1] = d[f + 1]; S[o + 2] = d[f + 2]; } } }
   const head: number[] = [sheets.length], body: Buffer[] = [];
   for (const [k, S] of sheets.entries()) {
-    const f = `${OUT}/${key}_${k}.webp`; await sharp({ create: { width: SHEET, height: SHEET, channels: 3, background: '#8c8a84' } }).composite(S.pics).webp({ quality: 72, effort: 5 }).toFile(f); bytes += fs.statSync(f).size;
-    const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = []; S.parts.forEach((q, a) => { const o = P.length / 4, [x, y, w] = S.at[a], [l, t, r, b] = q.box; for (let i = 0; i < q.p.length / 3; i++) { P.push(Math.round((q.p[i * 3] - tx * TILE) / UNIT), Math.round(q.p[i * 3 + 1] / UNIT), Math.round((q.p[i * 3 + 2] - tz * TILE) / UNIT), 0); N.push(...[0, 1, 2].map(j => Math.round(Math.max(-1, Math.min(1, q.n[i * 3 + j])) * 127)), 0); const u = q.img ? (q.u[i * 2] - l) / (r - l) : .5, v = q.img ? (q.u[i * 2 + 1] - t) / (b - t) : .5; U.push(Math.round((x + Math.max(0, Math.min(1, u)) * w) / SHEET * 65535), Math.round((y + Math.max(0, Math.min(1, v)) * w) / SHEET * 65535)); } for (const i of q.i) I.push(o + i); });
+    const f = `${OUT}/${key}_${k}.webp`; await sharp(S.px, { raw: { width: SHEET, height: SHEET, channels: 3 } }).webp({ quality: 74, effort: 4 }).toFile(f);
+    const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = []; S.parts.forEach((q, a) => { const o = P.length / 4, [x, y, w, hh] = S.at[a], [l, t, r, b] = q.box; for (let i = 0; i < q.p.length / 3; i++) { P.push(Math.round((q.p[i * 3] - tx * TILE) / UNIT), Math.round(q.p[i * 3 + 1] / UNIT), Math.round((q.p[i * 3 + 2] - tz * TILE) / UNIT), 0); N.push(...[0, 1, 2].map(j => Math.round(Math.max(-1, Math.min(1, q.n[i * 3 + j])) * 127)), 0); const u = q.img ? (q.u[i * 2] - l) / (r - l) : .5, v = q.img ? (q.u[i * 2 + 1] - t) / (b - t) : .5; U.push(Math.round((x + Math.max(0, Math.min(1, u)) * w) / SHEET * 65535), Math.round((y + Math.max(0, Math.min(1, v)) * hh) / SHEET * 65535)); } for (const i of q.i) I.push(o + i); });
     if (P.some(v => v < -32768 || v > 32767)) throw new Error(`${key}: a building is too far from its square`);
     head.push(P.length / 4, I.length); body.push(Buffer.from(new Int16Array(P).buffer), Buffer.from(new Int8Array(N).buffer), Buffer.from(new Uint16Array(U).buffer), Buffer.from(new Uint32Array(I).buffer));
   }
-  const z = gzipSync(Buffer.concat([Buffer.from(new Int32Array(head).buffer), ...body]), { level: 9 }); fs.writeFileSync(`${OUT}/${key}.bin`, z); bytes += z.length; tiles[key] = sheets.length;
+  const z = gzipSync(Buffer.concat([Buffer.from(new Int32Array(head).buffer), ...body]), { level: 9 }); fs.writeFileSync(`${OUT}/${key}.bin`, z); tiles[key] = sheets.length;
 }
-fs.writeFileSync(`${OUT}/index.json`, JSON.stringify({ unit: UNIT, cover, tiles })); console.log(`${count} buildings, ${Object.keys(tiles).length} squares, ${Object.values(tiles).reduce((a, b) => a + b, 0)} picture sheets, ${(bytes / 1e6).toFixed(1)} MB`, JSON.stringify(tiles), JSON.stringify(cover));
+console.log(`SHEETS ${Object.values(tiles)[0]}`);

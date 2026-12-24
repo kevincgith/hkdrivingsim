@@ -20,7 +20,7 @@ const ASPHALT = [84, 86, 89], KERB = [196, 194, 188], PAVE = [186, 180, 172], DE
 
 function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number, st: number) {
   const b = new Buf(), M = (N - 1) / st + 1, g = (i: number, j: number) => { const v = hs[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))]; return v === HOLE ? NaN : v / 20; };
-  const COL = [[158, 156, 150], [98, 128, 82], [112, 146, 96], [84, 96, 98]];
+  const COL = [[166, 161, 153], [98, 128, 82], [112, 146, 96], [84, 96, 98]];
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const I = i * st, J = j * st, y = g(I, J), dx = (g(I + 1, J) - g(I - 1, J)) || 0, dz = (g(I, J + 1) - g(I, J - 1)) || 0, l = Math.hypot(dx, 2 * TERRAIN_STEP, dz);
     let k = cv[J * N + I]; if (!k && Math.hypot(dx, dz) > 9) k = 1; const c = COL[k], s = .95 + ((I * 7 + J * 13) % 11) / 110;
@@ -120,8 +120,8 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
   }
-  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays } = D ? streets(D, shapes, atlas, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array() };
-  return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays };
+  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot } = D ? streets(D, shapes, atlas, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array() };
+  return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays, foot };
 }
 
 self.onmessage = async (ev: MessageEvent) => {

@@ -1,6 +1,6 @@
 /** Other vehicles: they keep to lanes, follow one-way streets and turn bans, and wait at red lights.
  * No vehicle may make a move that would overlap another, so they queue instead of passing through. Trams run on their real tracks; parked cars stand in real marked bays. */
-import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { loft } from './body'; import type { RoadMap } from '../m1-data/graph'; import type { Car, Input } from './car'; import type { Heights } from '../m1-data/height';
+import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { loft } from './body'; import { softShadow } from '../m2-city/textures'; import type { RoadMap } from '../m1-data/graph'; import type { Car, Input } from './car'; import type { Heights } from '../m1-data/height';
 export interface Mover { kind: number; dir: number; s: number; lane: number; v: number; top: number; x: number; y: number; z: number; h: number; p: number; next: number; col: THREE.Color; live: boolean; still: number; room: number }
 export interface Track { p: number[]; n: number[]; c: number[]; len: number }
 interface Body { x: number; y: number; z: number; h: number; L: number; W: number }
@@ -30,7 +30,7 @@ export class Traffic {
   /** `red` says whether a vehicle on this approach must stop at the end of its road. */
   constructor(private map: RoadMap, private level: Heights, private red: (dir: number) => boolean) {
     const m = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x333333, shininess: 40 }), G = shapes(), add = (g: THREE.BufferGeometry, n: number) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.setColorAt(0, new THREE.Color(1, 1, 1)); this.group.add(o); return o; }; this.mesh = G.map(g => add(g, TOTAL)); this.still = [add(G[1], PARK), add(G[4], PARK)];
-    this.shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .32, depthWrite: false }), TOTAL + PARK); this.shade.frustumCulled = false; this.shade.count = 0; this.group.add(this.shade);
+    this.shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softShadow(), transparent: true, depthWrite: false }), TOTAL + PARK); this.shade.frustumCulled = false; this.shade.count = 0; this.group.add(this.shade);
   }
   /** Tram tracks: directed lines, each naming the tracks that follow it. */
   rails(T: { p: number[]; n: number[] }[]) { this.tracks = T.map(t => { const c = [0]; for (let i = 2; i < t.p.length; i += 2) c.push(c[c.length - 1] + Math.hypot(t.p[i] - t.p[i - 2], t.p[i + 1] - t.p[i - 1])); return { ...t, c, len: c[c.length - 1] }; }); }

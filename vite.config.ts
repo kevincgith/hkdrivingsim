@@ -8,4 +8,4 @@ function landsd(key: string): Plugin {
   }); };
   return { name: 'landsd', configureServer: use, configurePreviewServer: use };
 }
-export default defineConfig(({ mode }) => ({ base: './', plugins: [landsd(loadEnv(mode, process.cwd(), 'LANDSD').LANDSD_KEY ?? '')], worker: { format: 'es' }, build: { target: 'es2023', chunkSizeWarningLimit: 900 }, test: { include: ['tests/*.test.ts'] } } as any));
+export default defineConfig(({ mode }) => ({ base: './', server: { watch: { ignored: ['**/data/raw*/**', '**/public/data/**'] } }, plugins: [landsd(loadEnv(mode, process.cwd(), 'LANDSD').LANDSD_KEY ?? '')], worker: { format: 'es' }, build: { target: 'es2023', chunkSizeWarningLimit: 900 }, test: { include: ['tests/*.test.ts'] } } as any));

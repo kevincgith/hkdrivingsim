@@ -67,3 +67,6 @@ export function foliage() {
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + .2, d = (k % 2 ? 1 : -1) * .35; card([Math.sin(a) * d, 4.6 + (k % 2) * .3, Math.cos(a) * d], [Math.cos(a) * 2.7, 0, -Math.sin(a) * 2.7], [0, 2.4, 0]); } card([0, 4.9, 0], [2.4, .3, 0], [0, 0, 2.4]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
 }
+
+/** The blurred dark patch under a vehicle. */
+export function softShadow() { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d')!, d = g.createImageData(64, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const e = (v: number, n: number) => Math.min(1, Math.min(v, n - 1 - v) / 13), a = e(x, 64) * e(y, 128); d.data[(y * 64 + x) * 4 + 3] = 150 * a * a * (3 - 2 * a); } g.putImageData(d, 0, 0); return new THREE.CanvasTexture(c); }

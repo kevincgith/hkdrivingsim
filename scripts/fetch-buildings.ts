@@ -4,7 +4,7 @@
  * A sheet is about 1 GB, nearly all photos. This reads single buildings out of the remote zip, keeps each photo at up to SIZE pixels, stored smaller. It can be stopped and started again. LANDSD_DOWNLOAD_KEY must be in .env: accept the terms at https://3d.map.gov.hk/download-api.
  */
 import fs from 'node:fs'; import path from 'node:path'; import { inflateRawSync, gzipSync } from 'node:zlib'; import sharp from 'sharp';
-const SIZE = 1024, AT_ONCE = 6, HOST = 'https://data11.map.gov.hk/api/3d-zip/GLTF';
+const SIZE = 4096, AT_ONCE = 6, HOST = 'https://data11.map.gov.hk/api/3d-zip/GLTF';
 const key = process.env.LANDSD_DOWNLOAD_KEY ?? (fs.existsSync('.env') ? /^LANDSD_DOWNLOAD_KEY=(.+)$/m.exec(fs.readFileSync('.env', 'utf8'))?.[1].trim() : ''); if (!key) { console.error('LANDSD_DOWNLOAD_KEY is missing from .env'); process.exit(1); }
 const sheets = process.argv.slice(2); if (!sheets.length) { console.error('Name at least one sheet, for example 11-SW-15A'); process.exit(1); }
 interface Entry { name: string; at: number; size: number; method: number }
@@ -19,7 +19,7 @@ async function listing(sheet: string) {
   return { list: o.sort((a, b) => a.at - b.at), end: cd };
 }
 for (const sheet of sheets) {
-  const dir = `data/raw/b3d/${sheet}`; fs.mkdirSync(dir, { recursive: true }); const { list, end } = await listing(sheet), groups = new Map<string, { e: Entry; next: number }[]>();
+  const dir = `data/raw/b3dfull/${sheet}`; fs.mkdirSync(dir, { recursive: true }); const { list, end } = await listing(sheet), groups = new Map<string, { e: Entry; next: number }[]>();
   list.forEach((e, i) => { const m = /^BUILDING\/([^/]+)\/.+/.exec(e.name); if (m) groups.set(m[1], [...(groups.get(m[1]) ?? []), { e, next: list[i + 1]?.at ?? end }]); });
   const todo = [...groups].filter(([id]) => !fs.existsSync(`${dir}/${id}.json.gz`)), t0 = Date.now(); let done = 0; console.log(`${sheet}: ${groups.size} buildings, ${todo.length} to fetch`);
   const one = async ([id, l]: (typeof todo)[number]) => {
@@ -30,5 +30,5 @@ for (const sheet of sheets) {
     for (const [k, im] of (g.images ?? []).entries()) { const b = file.get(im.uri); if (!b) throw new Error(`${id}: ${im.uri} missing`); await sharp(b, { limitInputPixels: false }).flatten({ background: '#999' }).resize(SIZE, SIZE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82, effort: 2 }).toFile(`${dir}/${id}_${k}.webp`); }
     fs.writeFileSync(`${dir}/${id}.json.gz`, gzipSync(JSON.stringify({ m: node, prims }))); if (++done % 25 === 0) console.log(`${sheet}: ${done}/${todo.length}, ${(got / 1e6).toFixed(0)} MB, ${(got / 1e3 / (Date.now() - t0)).toFixed(2)} MB/s`);
   };
-  const q = [...todo], bad: string[] = []; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (q.length) { const t = q.shift()!; try { await one(t); } catch (e) { bad.push(`${t[0]}: ${(e as Error).message}`); } } })); console.log(`${sheet}: finished, ${done} fetched, ${bad.length} failed`, bad.slice(0, 5)); if (bad.length) process.exitCode = 1;
+  const q = [...todo], bad: string[] = []; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (q.length) { const t = q.shift()!; try { await one(t); } catch (e) { bad.push(`${t[0]}: ${(e as Error).message}`); } } })); console.log(`${sheet}: finished, ${done} fetched, ${bad.length} failed`, bad.slice(0, 5)); if (bad.length) process.exitCode = 1; else fs.writeFileSync(`${dir}/done`, '');
 }

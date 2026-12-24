@@ -29,3 +29,7 @@
 27. **Traffic.** Vehicle numbers, types, colours and speeds are generic, not measured. Vehicles choose turns at random among those allowed. A vehicle that stays blocked is removed and another appears elsewhere. Light timing is a simple two-phase cycle, not the real one.
 28. **Trams** run along the OpenStreetMap tram tracks. Their dark green colour is generic and they do not stop at tram stops yet.
 29. **Parked cars** stand only in bays drawn in the Traffic Aids Drawings (235 car-sized boxes found), about three in four filled at random. A bay is left empty where a parked car would leave no free lane.
+30. **Photo buildings, four more sheets** (11-SW-14B, 11-SW-15B, 15-NW-4A, 11-SW-8D: Wan Chai, Causeway Bay, Aberdeen, Central). One Central building, B343251611802063A0, is missing: the server refused it twice with status 403, and it was not tried further.
+31. **Photo detail.** Walls near a road keep up to 24 pixels a metre for the first 7.5 m. Pieces whose source photo is soft are stored smaller, because the extra pixels hold nothing.
+32. **Pedestrians.** Their number, clothes and routes are made up. They walk just over 1 m back from the real kerbs and do not cross roads.
+33. **Pavements** are drawn 6 m wide from the real kerb in dense squares and 2.2 m elsewhere, and built-up land within 12 m of a road is levelled to meet them. The true pavement edge is not in the data used.

@@ -1,4 +1,5 @@
 /** The car: a small five-door hatchback, shaped from cross-sections. Children marked "only" show from the driver's seat alone. */
+import { softShadow } from '../m2-city/textures';
 import * as THREE from 'three';
 /** Joins rounded cross-sections [z, half width at the bottom, half width at the top, bottom, top] into one smooth skin. */
 export function loft(st: number[][], power = 5, seg = 28): THREE.BufferGeometry {
@@ -12,7 +13,7 @@ function plate(yellow: boolean) { const c = document.createElement('canvas'); c.
 export function makeCar() {
   const group = new THREE.Group(), paint = new THREE.MeshPhongMaterial({ color: 0x9c1a1f, specular: 0x4a4a4a, shininess: 50 }), glass = new THREE.MeshPhongMaterial({ color: 0x141b21, specular: 0x39434b, shininess: 90 }), black = new THREE.MeshLambertMaterial({ color: 0x17191b }), metal = new THREE.MeshPhongMaterial({ color: 0xa9adb2, specular: 0xffffff, shininess: 60 });
   const add = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, inside = false, only = false) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.userData = { inside, only }; group.add(o); return o; }, box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-  add(new THREE.PlaneGeometry(2, 4.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .34, depthWrite: false }), 0, .05);
+  add(new THREE.PlaneGeometry(2.3, 4.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softShadow(), transparent: true, depthWrite: false }), 0, .05);
   const Y = .62; add(loft([[-2.02, .62, .56, .34, .56], [-1.96, .76, .68, .28, .68], [-1.75, .84, .77, .24, .78], [-1.2, .87, .81, .22, .87], [-.6, .88, .83, .22, .93], [.4, .88, .84, .22, .95], [1.3, .88, .84, .22, .97], [1.75, .86, .82, .26, .97], [1.95, .8, .77, .32, .93], [2.02, .68, .66, .4, .84]].map(s => [s[0], s[1], s[2], s[3] - Y, s[4] - Y])), paint, 0, Y);
   add(loft([[-.92, .72, .7, .84, .9], [-.6, .77, .69, .85, 1.12], [-.2, .79, .65, .85, 1.38], [.2, .79, .64, .85, 1.44], [1, .79, .64, .85, 1.44], [1.45, .78, .63, .85, 1.38], [1.74, .77, .64, .85, 1.12], [1.88, .75, .7, .85, .95]], 7), glass);
   add(loft([[-.24, .56, .5, 1.39, 1.41], [-.1, .63, .57, 1.4, 1.46], [.4, .645, .58, 1.42, 1.49], [1.1, .645, .58, 1.42, 1.48], [1.5, .63, .56, 1.37, 1.44], [1.6, .57, .5, 1.36, 1.39]], 6), paint);

@@ -1,10 +1,13 @@
 node_modules/
-dist/
+dist
+dist.nosync/
 .env
 .env.*
 !.env.example
-data/raw/
-public/data/
+data/raw
+data/raw.nosync/
+public/data
+data/public.nosync/
 test-results/
 playwright-report/
 *.log
