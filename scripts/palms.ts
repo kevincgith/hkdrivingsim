@@ -1,0 +1,2 @@
+/** Palm genera planted in Hong Kong. Palms get their own shape; every other species is drawn as a broad crown. */
+export const PALM = /^(Archontophoenix|Roystonea|Livistona|Phoenix|Washingtonia|Ptychosperma|Caryota|Dypsis|Chrysalidocarpus|Cocos|Syagrus|Trachycarpus|Areca|Arenga|Hyophorbe|Mascarena|Bismarckia|Wodyetia|Veitchia|Adonidia|Elaeis|Sabal|Butia|Dictyosperma|Licuala|Latania|Borassus|Corypha|Neodypsis|Pritchardia|Thrinax|Howea|Brahea|Arecaceae|Palmae)\b/i;

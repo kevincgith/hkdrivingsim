@@ -9,10 +9,10 @@ export function readSpots(dir = 'data/raw/ib1000'): Spot[] {
   return [...o.values()];
 }
 /** Surveyed shore lines: high water, sea walls and coastal walls. */
-export function readShore(dir = 'data/raw/ib1000'): [number, number][][] {
+export function readShore(types = 'HW|SW|CW', dir = 'data/raw/ib1000'): [number, number][][] {
   const o: [number, number][][] = []; if (!fs.existsSync(dir)) return o;
   for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/CartoHydroLine.gml')); if (!e) continue;
-    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) if (/<fme:CARTOHYDROLINETYPE>(HW|SW|CW)</.test(m)) for (const g of m.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number), l: [number, number][] = []; for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); if (l.length > 1) o.push(l); } }
+    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) if (types.split('|').includes(/<fme:CARTOHYDROLINETYPE>([^<]*)</.exec(m)?.[1] ?? '')) for (const g of m.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number), l: [number, number][] = []; for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); if (l.length > 1) o.push(l); } }
   return o;
 }
 /** Slopes registered with the government and drawn on the 1:1000 maps. */

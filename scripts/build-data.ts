@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import pc from 'polygon-clipping';
 import { toGeoJSON, type Feature } from './gis';
-import { AREAS, ORIGIN, TILE, TERRAIN_STEP as S } from '../src/config/areas';
+import { AREAS, limits, ORIGIN, TILE, TERRAIN_STEP as S } from '../src/config/areas';
 import { inRing, toLocal } from '../src/config/geo';
 import type { RawEdge, RawNsr, RawTurn, RoadFile } from '../src/m1-data/types';
 
@@ -70,7 +70,7 @@ for (const f of cl) {
 log(`roads ${edges.length} of ${cl.length}, nodes ${nodes.length}`);
 
 // ---------------------------------------------------------------- 2. OpenStreetMap
-const osmSpat = ['-spat', '114.10', '22.18', '114.28', '22.30', '-lco', 'RFC7946=NO', '-lco', 'COORDINATE_PRECISION=3', '-t_srs', 'EPSG:2326'];
+const osmSpat = ['-spat', ...limits().map(String), '-lco', 'RFC7946=NO', '-lco', 'COORDINATE_PRECISION=3', '-t_srs', 'EPSG:2326'];
 const tags = (f: Feature) => { const o: Record<string, string> = {}; for (const [k, v] of Object.entries(f.properties)) if (v != null && k !== 'other_tags') o[k] = String(v); for (const m of String(f.properties.other_tags ?? '').matchAll(/"([^"]+)"=>"((?:[^"\\]|\\.)*)"/g)) o[m[1]] = m[2]; return o; };
 const pbf = 'data/raw/hk.osm.pbf';
 const osmL = await toGeoJSON(pbf, [], 'lines', [...osmSpat, '-where', 'highway is not null']);
@@ -161,6 +161,9 @@ const spotAll = readSpots(), wet = new Uint8Array(W * H);
   let land: number[] = []; for (let k = 0; k < wet.length; k++) if (!wet[k] && !dtm[k]) land.push(k); const total = land.length, open = new Uint8Array(W * H); for (const k of land) open[k] = 1;
   while (land.length) { const next: number[] = [], done: [number, number][] = []; for (const k of land) { let s = 0, n = 0; for (const o of [1, -1, W, -W]) { const j = k + o; if (j >= 0 && j < wet.length && !open[j] && !wet[j]) { s += dtm[j]; n++; } } if (n) done.push([k, Math.max(2, s / n)]); else next.push(k); } if (!done.length) { for (const k of next) dtm[k] = 3; break; } for (const [k, h] of done) { dtm[k] = h; open[k] = 0; } land = next; }
   log(`land cells that read as sea ${total}`); }
+// Sea walls are surveyed. The ground reading beside them is spoilt by piers, ships and sheds, so land near a wall is held to quay height, rising slowly away from it. The 5.2 m is a guess.
+const quayD = new Float32Array(W * H).fill(1e9); for (const l of readShore('SW')) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i]; for (let J = Math.max(0, Math.ceil(gz(Math.min(a[1], b[1]) - 45))); J <= Math.min(H - 1, gz(Math.max(a[1], b[1]) + 45)); J++) for (let I = Math.max(0, Math.ceil(gx(Math.min(a[0], b[0]) - 45))); I <= Math.min(W - 1, gx(Math.max(a[0], b[0]) + 45)); I++) { const d = segD(X0 + I * S, Z0 + J * S, a, b).d, k = J * W + I; if (d < quayD[k]) quayD[k] = d; } }
+{ let n = 0; for (let k = 0; k < dtm.length; k++) if (!wet[k] && quayD[k] < 45) { const m = 5.2 + Math.max(0, quayD[k] - 25) * .3; if (dtm[k] > m) { dtm[k] = m; n++; } } log(`cells beside a sea wall brought down to quay height ${n}`); }
 // Whole metres make terraces on every hillside, so the grid is eased a little first.
 for (let r = 0; r < 2; r++) { const q = Float32Array.from(dtm); for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; if (wet[k]) continue; let s = q[k] * 4, w = 4; for (const [o, g] of [[1, 2], [-1, 2], [W, 2], [-W, 2], [W + 1, 1], [W - 1, 1], [-W + 1, 1], [-W - 1, 1]]) if (!wet[k + o]) { s += q[k + o] * g; w += g; } dtm[k] = Math.max(.5, s / w); } }
 // The grid is in whole metres and rough in the city, so it is shifted to pass through the surveyed ground heights.
@@ -231,7 +234,7 @@ paint(1, 6, (k, _d, h) => { if (ter[k] > h - .3) ter[k] = h - .3; });
 
 if (process.env.DEBUG) { const show = (n: string, f: (k: number) => boolean) => { const seen = new Uint8Array(W * H), o: [number, number, number][] = []; for (let k = 0; k < seen.length; k++) if (!seen[k] && f(k)) { const q = [k]; seen[k] = 1; let c = 0; while (q.length) { const a = q.pop()!; c++; for (const d of [1, -1, W, -W]) { const b = a + d; if (b >= 0 && b < seen.length && !seen[b] && f(b)) { seen[b] = 1; q.push(b); } } } o.push([c, X0 + k % W * S, Z0 + Math.floor(k / W) * S]); } o.sort((a, b) => b[0] - a[0]); log(n, o.length, 'patches', o.slice(0, 14).map(p => p.join('/')).join('  ')); }; show('sea', k => !!sea[k]); show('sea far from dtm 0', k => !!sea[k] && !wet[k]); show('hole', k => ter[k] === HOLE); }
 // ---------------------------------------------------------------- 7. land cover and buildings
-const cover = new Uint8Array(W * H); // 0 paved, 1 green, 2 pitch, 6 lawn; 3 sea and 4 yard (paved, away from any road) are added when written
+const cover = new Uint8Array(W * H); // 0 paved, 1 green, 2 pitch, 6 lawn; 3 sea, 7 sea beside a sea wall and 4 yard (paved, away from any road) are added when written
 const raster = (ps: P2[][][], v: number) => { for (const p of ps) { const r = p[0]; let z0 = 1e9, z1 = -1e9; for (const q of r) { z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } for (let J = Math.max(0, Math.ceil(gz(z0))); J <= Math.min(H - 1, gz(z1)); J++) { const z = Z0 + J * S, c: number[] = []; for (const g of p) for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i][1] > z !== g[j][1] > z) c.push((g[j][0] - g[i][0]) * (z - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]); c.sort((a, b) => a - b); for (let i = 0; i + 1 < c.length; i += 2) for (let I = Math.max(0, Math.ceil(gx(c[i]))); I <= Math.min(W - 1, gx(c[i + 1])); I++) cover[J * W + I] = v; } } };
 const PLANTED = (t: Record<string, string>) => /^(grassland|heath)$/.test(t.natural ?? '') || /^(park|garden|nature_reserve|golf_course)$/.test(t.leisure ?? '') || t.boundary === 'protected_area' || t.boundary === 'national_park';
 // Open grass, where no trees are guessed.
@@ -284,7 +287,7 @@ const N = TILE / S + 1, tb = new Map<string, B[]>(); for (const b of all) { let 
 const tiles: string[] = []; let bytes = 0;
 for (let tz = T0[1]; tz < T1[1]; tz++) for (let tx = T0[0]; tx < T1[0]; tx++) {
   const k = `${tx}_${tz}`, ox = (tx - T0[0]) * TILE / S, oz = (tz - T0[1]) * TILE / S; let land = false; const hs = new Int16Array(N * N), cv = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = (oz + j) * W + ox + i, v = ter[q]; hs[j * N + i] = v === HOLE ? HOLE : Math.round(v * 20); cv[j * N + i] = sea[q] ? 3 : rd[q] < 2 ? 0 : cover[q] || (rd[q] > 9 ? 4 : 0); if (!sea[q] && inside(X0 + (ox + i) * S, Z0 + (oz + j) * S)) land = true; }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = (oz + j) * W + ox + i, v = ter[q]; hs[j * N + i] = v === HOLE ? HOLE : Math.round(v * 20); cv[j * N + i] = sea[q] ? (quayD[q] < 16 ? 7 : 3) : rd[q] < 2 || quayD[q] < 14 ? 0 : cover[q] || (rd[q] > 9 ? 4 : 0); if (!sea[q] && inside(X0 + (ox + i) * S, Z0 + (oz + j) * S)) land = true; }
   const bs = tb.get(k) ?? []; if (!land && !bs.length) continue;
   const o: number[] = []; for (const b of bs) { const rs = b.r.map(r => { const q = rdp(r.map(p => [p[0], p[1]]), .25, 0) as P2[]; if (q.length > 1 && Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) < .05) q.pop(); return q; }).filter(r => r.length > 2); if (!rs.length) continue; const [lo, hi, wet] = baseOf(b); const L = b.base !== undefined ? Math.min(lo, b.base) : lo, bot = b.m > 0 ? (b.base !== undefined ? b.base - .3 : lo + b.m) : wet ? Math.min(L - 1.5, -3) : L - 1.5, top = b.roof !== undefined ? Math.max(b.roof, bot + 1) : Math.max(lo + b.h, hi + 2.5, bot + 1); o.push(Math.round(bot * 10), Math.round(top * 10), b.c | (b.est ? 8 : 0) | (b.m > 0 ? 16 : 0) | (b.pod ? 32 : 0), rs.length); for (const r of rs) { o.push(r.length); for (const p of r) o.push(Math.round((p[0] - tx * TILE) * 10), Math.round((p[1] - tz * TILE) * 10)); } }
   const bi = new Int16Array(o.map(v => Math.max(-32767, Math.min(32767, v)))), head = new Int32Array([N, bi.length]);

@@ -1,6 +1,6 @@
 /** Bus and minibus stops from OpenStreetMap, moved to the nearest kerb. Writes public/data/s/stops.json: x, z, facing (radians), shelter (1 or 0). */
-import fs from 'node:fs'; import { toGeoJSON } from './gis'; import { nodeRoads } from './roads-node'; import { ORIGIN } from '../src/config/areas';
-const F = (await toGeoJSON('data/raw/hk.osm.pbf', [], 'points', ['-spat', '114.10', '22.18', '114.28', '22.30', '-lco', 'RFC7946=NO', '-lco', 'COORDINATE_PRECISION=3', '-t_srs', 'EPSG:2326', '-where', 'highway is not null'])).filter(f => f.properties.highway === 'bus_stop'), map = nodeRoads(), out: number[] = []; let far = 0, twin = 0, roofs = 0;
+import fs from 'node:fs'; import { toGeoJSON } from './gis'; import { nodeRoads } from './roads-node'; import { limits, ORIGIN } from '../src/config/areas';
+const F = (await toGeoJSON('data/raw/hk.osm.pbf', [], 'points', ['-spat', ...limits().map(String), '-lco', 'RFC7946=NO', '-lco', 'COORDINATE_PRECISION=3', '-t_srs', 'EPSG:2326', '-where', 'highway is not null'])).filter(f => f.properties.highway === 'bus_stop'), map = nodeRoads(), out: number[] = []; let far = 0, twin = 0, roofs = 0;
 for (const f of F) {
   const c = f.geometry.coordinates as number[], x = c[0] - ORIGIN.e, z = ORIGIN.n - c[1], h = map.near(x, z, 16).filter(q => map.edges[q.e].st === 0 && !map.edges[q.e].rt)[0]; if (!h) { far++; continue; }
   const e = map.edges[h.e], s = h.side < 0 ? -1 : 1, p = map.pose(h.e * 2, h.s), o = (e.w / 2 + .75) * s, X = p.x - p.fz * o, Z = p.z + p.fx * o; // side is negative on the left of the drawn direction

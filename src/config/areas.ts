@@ -13,12 +13,13 @@ export const AREAS: Area[] = [
     ring: [[114.163, 22.2895], [114.190, 22.2895], [114.193, 22.268], [114.163, 22.268]],
   },
   {
-    // Next district. Set enabled to true, then run npm run data:build.
-    id: 'kowloon', en: 'Kowloon', zh: '九龍', enabled: false,
-    ring: [[114.135, 22.345], [114.190, 22.350], [114.240, 22.330], [114.245, 22.283], [114.215, 22.300], [114.190, 22.297],
-      [114.170, 22.291], [114.150, 22.298], [114.140, 22.310]],
+    id: 'kowloon', en: 'Kowloon', zh: '九龍', enabled: true, // reaches across the harbour to the island ring, so the harbour tunnels are whole
+    ring: [[114.108, 22.262], [114.108, 22.325], [114.118, 22.337], [114.135, 22.352], [114.190, 22.357], [114.225, 22.347], [114.245, 22.327],
+      [114.262, 22.303], [114.268, 22.262], [114.200, 22.280], [114.150, 22.283]],
   },
 ];
 export const TILE = 500;          // metres per map square
 export const TERRAIN_STEP = 5;    // metres between terrain points
 export const ORIGIN = { e: 835000, n: 815000 }; // HK1980 Grid point that becomes x=0, z=0
+/** Longitude and latitude limits of every enabled area, with a margin: west, south, east, north. */
+export function limits(pad = .01): [number, number, number, number] { const p = AREAS.filter(a => a.enabled).flatMap(a => a.ring); return [Math.min(...p.map(q => q[0])) - pad, Math.min(...p.map(q => q[1])) - pad, Math.max(...p.map(q => q[0])) + pad, Math.max(...p.map(q => q[1])) + pad]; }
