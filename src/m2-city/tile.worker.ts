@@ -1,12 +1,12 @@
 /** Builds the geometry for one map square off the main thread. */
 import { get } from './store'; import { gaps } from './gaps';
-import { streets, type Atlas, type Shape, type StreetFile } from './streets';
+import { streets, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, tunnel } from './tunnel'; import type { BoardFile } from './boards';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
 import { inRing } from '../config/geo';
 
-let map: RoadMap, base = '', cover: number[][] = [], real = new Set<string>(), shapes: Record<string, Shape> = {}, atlas: Atlas = {}; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>(); let stops: number[] = [];
+let map: RoadMap, base = '', cover: number[][] = [], real = new Set<string>(), shapes: Record<string, Shape> = {}, atlas: Atlas = {}, faces: Record<string, BoardFile> = {}; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>(); let stops: number[] = [];
 const HOLE = -32768, SEA = -60, LIN = Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** 2.2));
 export class Buf {
   p: number[] = []; n: number[] = []; c: number[] = []; u: number[] = []; i: number[] = [];
@@ -24,7 +24,7 @@ export function blocks(m: Mesh, x0: number, z0: number): Mesh {
   for (let k = 0; k < B * B; k++) { if (n[k] === n[k + 1]) continue; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = n[k] * 3; j < n[k + 1] * 3; j++) for (let d = 0; d < 3; d++) { const v = m.p[i[j] * 3 + d]; if (v < lo[d]) lo[d] = v; if (v > hi[d]) hi[d] = v; } s.push(n[k] * 3, (n[k + 1] - n[k]) * 3, ...lo.map((v, d) => (v + hi[d]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); }
   return { ...m, i, s: new Float32Array(s) };
 }
-const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WALL = [196, 192, 180], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
+const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
 
 /** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
 const STEEP = 4, BARE = 13;
@@ -100,7 +100,7 @@ function rail(e: number): Pt[] {
 const other = (e: number, x: number, z: number, y: number, pad: number) => map.near(x, z, 9, y, 2).some(h => h.e !== e && h.d < map.edges[h.e].w / 2 + pad);
 
 function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, D: StreetFile | null) {
-  const s = new Buf(), m = new Buf(), w = new Buf(), inT = (x: number, z: number) => Math.floor(x / TILE) === tx && Math.floor(z / TILE) === tz, up = [0, 1, 0];
+  const s = new Buf(), m = new Buf(), w = new Buf(), x = new Buf(), n = new Buf(), inT = (x: number, z: number) => Math.floor(x / TILE) === tx && Math.floor(z / TILE) === tz, up = [0, 1, 0];
   const ground = (x: number, z: number) => { const v = hs[Math.max(0, Math.min(N - 1, Math.round((z - tz * TILE) / TERRAIN_STEP))) * N + Math.max(0, Math.min(N - 1, Math.round((x - tx * TILE) / TERRAIN_STEP)))]; return v === HOLE ? NaN : v === SEA ? 1.1 : v / 20; };
   const at = (p: Pt, o: number, y = 0) => [p.x + p.rx * o, p.y + y, p.z + p.rz * o];
   const line = (r: Pt[], o: number, w: number, c: number[], f = 0, t = 1e9, dash = 0, gap = 0) => { // ribbon following the road between two distances
@@ -108,11 +108,12 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     const L = r[r.length - 1].s, T = Math.min(L, t); f = Math.max(0, f); if (T - f < .5) return; const cuts: [number, number][] = []; if (dash) for (let q = f; q + dash <= T; q += dash + gap) cuts.push([q, q + dash]); else cuts.push([f, T]);
     for (const [q0, q1] of cuts) { const P = [lerp(q0), ...r.filter(p => p.s > q0 + .1 && p.s < q1 - .1), lerp(q1)]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i]; if (inT((a.x + b.x) / 2, (a.z + b.z) / 2)) m.quad(at(a, o - w / 2, .03), at(a, o + w / 2, .03), at(b, o + w / 2, .03), at(b, o - w / 2, .03), up, c); } }
   };
+  const round = new Set<number>(); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const e of byTile.get(`${tx + i}_${tz + j}`) ?? []) if (map.edges[e].st === 2) round.add(e); const clear = () => { if (round.size) dig(map, round, hs, N, tx * TILE, tz * TILE); }; clear();
   for (const e of byTile.get(key) ?? []) {
-    const E = map.edges[e], r = rail(e), h = E.w / 2; if (D && E.st === 0) continue;
+    const E = map.edges[e], r = rail(e), h = E.w / 2; if (D && E.st === 0) continue; if (E.st === 2) tunnel(e, r, { map, s, x, ground, inT, other });
     for (let i = 1; i < r.length; i++) {
       const a = r[i - 1], b = r[i]; if (!inT((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const n1 = [-a.rx, 0, -a.rz], n2 = [a.rx, 0, a.rz], th = E.st === 1 ? 1.2 : E.st === 0 ? 1.6 : 0;
-      s.quad(at(a, -h), at(a, h), at(b, h), at(b, -h), up, ASPHALT);
+      if (E.st !== 2) s.quad(at(a, -h), at(a, h), at(b, h), at(b, -h), up, ASPHALT);
       if (th) { s.quad(at(a, -h, -th), at(a, -h), at(b, -h), at(b, -h, -th), n1, DECK); s.quad(at(a, h), at(a, h, -th), at(b, h, -th), at(b, h), n2, DECK); }
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mz = (a.z + b.z) / 2, rx = (a.rx + b.rx) / 2, rz = (a.rz + b.rz) / 2;
       if (E.st === 1) {
@@ -120,11 +121,9 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
         for (const g of [-1, 1]) if (![[a, 0], [b, 0], [a, .5]].some(([p, t]) => { const P = p as Pt, q = t as number, X = P.x + (b.x - P.x) * q + rx * (h + .2) * g, Z = P.z + (b.z - P.z) * q + rz * (h + .2) * g; return other(e, X, Z, P.y, 0); })) { const o = h * g, w = .22 * -g; s.quad(at(a, o + w), at(a, o + w, .85), at(b, o + w, .85), at(b, o + w), [-rx * g, 0, -rz * g], DECK); s.quad(at(b, o), at(b, o, .85), at(a, o, .85), at(a, o), [rx * g, 0, rz * g], DECK); s.quad(at(a, o, .85), at(a, o + w, .85), at(b, o + w, .85), at(b, o, .85), up, DECK); }
       }
       if (E.st === 2) {
-        // Under the ground a closed box; where the road comes up, an open cutting with walls to just above the land beside it.
-        const H = 5.4, over = ground(mx, mz), cut = over < my + 1.5, tall = (p: Pt, g: number) => { if (!cut) return H; const q = ground(p.x + p.rx * (h + 6) * g, p.z + p.rz * (h + 6) * g); return isNaN(q) ? H : Math.max(.9, Math.min(H, q - p.y + .9)); };
-        for (const g of [-1, 1]) if (![a, b].some(p => other(e, p.x + p.rx * (h + .3) * g, p.z + p.rz * (h + .3) * g, p.y, 0))) { const u = tall(a, g), v = tall(b, g); s.quad(at(a, h * g), at(a, h * g, u), at(b, h * g, v), at(b, h * g), [-rx * g, 0, -rz * g], WALL); if (cut) { const k = (h + .35) * g; s.quad(at(a, h * g, u), at(a, k, u), at(b, k, v), at(b, h * g, v), up, WALL); s.quad(at(a, k, u), at(a, k, -.5), at(b, k, -.5), at(b, k, v), [rx * g, 0, rz * g], WALL); } }
-        if (!cut) s.quad(at(a, h, H), at(a, -h, H), at(b, -h, H), at(b, h, H), [0, -1, 0], CEIL);
-        if ([[mx, mz], [a.x, a.z], [b.x, b.z], [a.x + a.rx * (h + 3), a.z + a.rz * (h + 3)], [a.x - a.rx * (h + 3), a.z - a.rz * (h + 3)]].some(p => isNaN(ground(p[0], p[1])))) s.quad(at(a, -h - 4, H + .5), at(a, h + 4, H + .5), at(b, h + 4, H + .5), at(b, -h - 4, H + .5), up, DECK);
+        // The tunnel itself is built above. Where the height model has a hole, a lid keeps the sky out.
+        const H = 5.4;
+        if ([[mx, mz], [a.x, a.z], [b.x, b.z], [a.x + a.rx * (h + 3), a.z + a.rz * (h + 3)], [a.x - a.rx * (h + 3), a.z - a.rz * (h + 3)]].some(p => isNaN(ground(p[0], p[1])))) if (!(ground(mx, mz) < my + 1.5)) s.quad(at(a, -h - 4, H + .5), at(a, h + 4, H + .5), at(b, h + 4, H + .5), at(b, -h - 4, H + .5), up, DECK);
       }
       void mx; void my; void mz;
     }
@@ -154,15 +153,16 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
   }
-  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot } = D ? streets(D, shapes, atlas, stops, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array() };
-  return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays, foot };
+  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot } = D ? streets(D, shapes, atlas, stops, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, n, l0, l1 }, faces[key]) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array() };
+  clear(); /* the street builder levels the land once more */ if (round.size) hill(map, w, hs, N, tx * TILE, tz * TILE, (i, j) => cv[j * N + i] > 0);
+  return { r: s.out(), m: m.out(), w: w.out(), x: x.out(), n: n.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays, foot };
 }
 
 self.onmessage = async (ev: MessageEvent) => {
   const q = ev.data;
   if (q.init) {
     base = q.init; map = await loadRoads(base + 'roads.bin'); cover = await get(base + 'b/index.json').then(r => (r.ok ? r.json() : { cover: [] })).then(i => i.cover).catch(() => []);
-    const js = (u: string) => get(base + u).then(r => (r.ok ? (u.endsWith('.bin') ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))) : r).json() : null)).catch(() => null), [ix, sy, at] = await Promise.all([js('s/index.json'), js('s/sym.bin'), js('s/signs.json')]); if (ix && sy) { stops = await js('s/stops.json') ?? []; real = new Set(ix); shapes = sy; atlas = at ?? {}; } const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
+    const js = (u: string) => get(base + u).then(r => (r.ok ? (u.endsWith('.bin') ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))) : r).json() : null)).catch(() => null), [ix, sy, at] = await Promise.all([js('s/index.json'), js('s/sym.bin'), js('s/signs.json')]); faces = await js('s/boards.bin') ?? {}; if (ix && sy) { stops = await js('s/stops.json') ?? []; real = new Set(ix); shapes = sy; atlas = at ?? {}; } const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
     for (const e of map.edges) for (let i = 1; i < e.cum.length; i++) add(byTile, `${Math.floor((e.pts[i * 3] + e.pts[i * 3 - 3]) / 2 / TILE)}_${Math.floor((e.pts[i * 3 + 2] + e.pts[i * 3 - 1]) / 2 / TILE)}`, e.i);
     map.nodes.forEach((p, i) => add(nodeTile, `${Math.floor(p[0] / TILE)}_${Math.floor(p[1] / TILE)}`, i)); postMessage({ ready: true }); return;
   }
@@ -170,7 +170,8 @@ self.onmessage = async (ev: MessageEvent) => {
     const r = await get(`${base}t/${q.key}.bin`); if (!r.ok) throw new Error(String(r.status)); const b = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const [N, L] = new Int32Array(b, 0, 2), hs = new Int16Array(b, 8, N * N), bd = new Int16Array(b.slice(8 + N * N * 2, 8 + N * N * 2 + L * 2)), land = new Uint8Array(b, 8 + N * N * 2 + L * 2, N * N), cv = land.map(v => (v === 4 ? 0 : v)) /* only the ground colour tells yards from paving */, [tx, tz] = q.key.split('_').map(Number);
     const D: StreetFile | null = real.has(q.key) ? await get(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE, own), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const blds = Object.fromEntries(buildings(bd, tx * TILE, tz * TILE).map((m, i) => ['b' + i, m])); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, land, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, land, N, tx * TILE, tz * TILE, 4), ...blds, ...st, tr: tr0, hs: hs.slice() };
-    for (const k of ['t', 'm', 'w', 'r', 'f', 'g']) o[k] = blocks(o[k] as Mesh, tx * TILE, tz * TILE);
+    if (map.edges.some(e => e.st === 2 && (byTile.get(q.key) ?? []).includes(e.i))) { const t = o.t as Mesh; t.i = sweep(map, t.p, t.i); }
+    for (const k of ['t', 'm', 'w', 'r', 'x', 'f', 'g']) o[k] = blocks(o[k] as Mesh, tx * TILE, tz * TILE);
     const tr: ArrayBuffer[] = []; for (const v of Object.values(o)) if (v instanceof Int16Array || v instanceof Float32Array) tr.push(v.buffer as ArrayBuffer); else for (const a of Object.values(v)) tr.push(a.buffer as ArrayBuffer);
     (postMessage as any)({ key: q.key, ...o }, tr);
   } catch (e) { postMessage({ key: q.key, error: String(e) }); }
