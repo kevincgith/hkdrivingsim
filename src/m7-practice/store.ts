@@ -1,11 +1,17 @@
 /** Progress kept in this browser only. */
 export interface Card { right: number; wrong: number; streak: number; due: number }
-export interface Saved { v: 1; cards: Record<string, Card>; driven: Record<string, number>; roads: Record<string, 1>; n: number; right: number; total: number; lang?: 'en' | 'zh' }
+/** Choices made on the settings screen. */
+export interface Settings { people: 'off' | 'few' | 'normal' | 'many'; traffic: 'off' | 'light' | 'normal'; camera: 'chase' | 'driver'; assist: boolean; mirrors: boolean; junctions: boolean; picture: 'auto' | 'low' | 'high' }
+export const DEFAULTS: Settings = { people: 'few', traffic: 'normal', camera: 'chase', assist: true, mirrors: true, junctions: true, picture: 'auto' };
+export interface Saved { v: 1; cards: Record<string, Card>; driven: Record<string, number>; roads: Record<string, 1>; n: number; right: number; total: number; lang?: 'en' | 'zh'; set?: Partial<Settings> }
 export interface Box { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'hk-driving-sim';
 export class Progress {
   d: Saved; private t = 0;
   constructor(private box: Box) { this.d = { v: 1, cards: {}, driven: {}, roads: {}, n: 0, right: 0, total: 0 }; try { const s = JSON.parse(box.getItem(KEY) ?? 'null'); if (s?.v === 1) this.d = { ...this.d, ...s }; } catch { /* damaged save: start fresh */ } }
+  /** Saved choices over the defaults. Anything of the wrong type is ignored. */
+  get set(): Settings { const o = { ...DEFAULTS } as any, s = (this.d.set ?? {}) as any; for (const k in o) if (typeof s[k] === typeof o[k]) o[k] = s[k]; return o; }
+  choose<K extends keyof Settings>(k: K, v: Settings[K]) { this.d.set = { ...this.d.set, [k]: v }; this.save(); }
   save() { try { this.box.setItem(KEY, JSON.stringify(this.d)); } catch { /* storage full or blocked */ } }
   soon() { if (this.t) return; this.t = setTimeout(() => { this.t = 0; this.save(); }, 1500) as unknown as number; }
   answer(id: string, ok: boolean) { const c = this.d.cards[id] ??= { right: 0, wrong: 0, streak: 0, due: 0 }; this.d.n++; this.d.total++; if (ok) { c.right++; c.streak++; this.d.right++; c.due = this.d.n + 4 * 2 ** Math.min(c.streak, 5); } else { c.wrong++; c.streak = 0; c.due = this.d.n + 2; } this.save(); }

@@ -27,14 +27,18 @@ export class Engine {
     this.cam.layers.enable(1); addEventListener('resize', () => this.size()); this.size();
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('/landsd/status').then(r => (r.ok ? r.json() : null)).then(async s => { if (!s?.key) return; const { LandsTiles } = await import('../m2-city/landsd'); this.lands = new LandsTiles(this.cam, this.gl); this.scene.add(this.lands.group); }).catch(() => {});
   }
-  size() { const c = this.gl.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.gl.setPixelRatio(Math.min(this.ratio, Math.max(1, Math.sqrt(MAXPX / (w * h))))); this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 74 : 62; this.cam.updateProjectionMatrix(); }
+  /** Sharpness of the picture. Auto starts sharp and eases off when frames come late. */
+  private pic: 'auto' | 'low' | 'high' = 'auto'; quality(q: 'auto' | 'low' | 'high') { this.pic = q; this.ratio = q === 'low' ? .8 : Math.min(devicePixelRatio, q === 'high' ? 2 : 1.75); this.slow = 0; this.size(); }
+  /** One picture without moving time on, for changes made while the game is paused. */
+  still() { if (this.view !== 'bird' && this.city.has(this.car.x, this.car.z)) { this.traffic.update(0, this.car); this.people.update(0, this.car.x, this.car.z, this.cam); } this.gl.render(this.scene, this.cam); }
+  size() { const c = this.gl.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.gl.setPixelRatio(Math.min(this.ratio, Math.max(1, Math.sqrt(MAXPX * (this.pic === 'high' ? 2 : 1) / (w * h))))); this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 74 : 62; this.cam.updateProjectionMatrix(); }
   start() { const f = (t: number) => { requestAnimationFrame(f); const dt = Math.min(.1, (t - this.last) / 1000 || .016); this.last = t; if (document.hidden || this.asleep) return; this.step(dt); }; requestAnimationFrame(f); }
   step(dt: number) {
     if (this.drive && !this.paused) this.traffic.drive(this.car, dt, this.input()); const there = this.city.has(this.car.x, this.car.z); this.traffic.group.visible = this.people.group.visible = there && this.view !== 'bird'; if (!this.paused && this.view !== 'bird' && there) { this.traffic.update(dt, this.car); this.people.update(dt, this.car.x, this.car.z, this.cam); } for (const f of this.onFrame) f(dt);
     const { car, cam } = this; this.place(dt); this.city.tick(this.clock += dt); this.city.group.userData.bird = this.view === 'bird'; this.city.showBuildings = !this.lands && this.view !== 'bird'; this.city.update(this.view === 'bird' ? this.bird.x : car.x, this.view === 'bird' ? this.bird.z : car.z, false, car.y); this.lands?.update(car.x, car.z); this.shade();
     if (this.mirrors.enabled && this.view !== 'bird') this.mirrors.shoot(this.gl, this.scene, car, this.body); this.gl.render(this.scene, cam); if (this.mirrors.enabled && this.view !== 'bird') this.mirrors.draw(this.gl);
     this.fps += (1 / Math.max(dt, .001) - this.fps) * .05; this.frames.push(dt); if (this.frames.length > 600) this.frames.shift();
-    this.slow = dt > .026 ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 60 && this.ratio > .8) { this.ratio = Math.max(.8, this.ratio * .8); this.slow = 0; this.size(); }
+    this.slow = dt > .026 ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 60 && this.ratio > .8 && this.pic === 'auto') { this.ratio = Math.max(.8, this.ratio * .8); this.slow = 0; this.size(); }
   }
   private place(dt: number) {
     const { car, cam } = this, st = car.map.edges[car.edge]?.st, g = st === 0 ? this.level.at(car.x, car.z) - car.y : 0; this.lift += ((isNaN(g) ? 0 : g) - this.lift) * Math.min(1, dt * 12); const Y = car.y + this.lift; this.body.position.set(car.x, Y, car.z); this.body.rotation.set(car.pitch, -car.h, 0, 'YXZ'); this.body.visible = this.view !== 'bird'; this.body.children.forEach(c => { c.visible = this.view === 'driver' ? c.userData.inside : !c.userData.only; }); this.wheel.rotation.z = -car.steer * 5;
