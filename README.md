@@ -69,3 +69,10 @@ The Kowloon result was not checked by eye.
 ## Data credits
 
 Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik.
+
+### Real streets and buildings
+
+- `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed.
+- `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` makes photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`.
+
+Sources: Open3Dhk (3d.map.gov.hk) and iB1000 Digital Topographic Map, Lands Department; Traffic Aids Drawings (2nd Generation), Transport Department. The Government of the Hong Kong Special Administrative Region owns the intellectual property in this data. Sign artwork: public-domain files on Wikimedia Commons.

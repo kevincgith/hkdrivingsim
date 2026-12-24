@@ -1,13 +1,14 @@
 /** Builds the geometry for one map square off the main thread. */
 import { gaps } from './gaps';
+import { streets, type Atlas, type Shape, type StreetFile } from './streets';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
 import { inRing } from '../config/geo';
 
-let map: RoadMap, base = ''; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>();
+let map: RoadMap, base = '', cover: number[][] = [], real = new Set<string>(), shapes: Record<string, Shape> = {}, atlas: Atlas = {}; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>();
 const HOLE = -32768, LIN = Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** 2.2));
-class Buf {
+export class Buf {
   p: number[] = []; n: number[] = []; c: number[] = []; u: number[] = []; i: number[] = [];
   v(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: number[], u = 0, v = 0) { this.p.push(x, y, z); this.n.push(nx * 127, ny * 127, nz * 127); this.c.push(LIN[c[0] | 0], LIN[c[1] | 0], LIN[c[2] | 0]); this.u.push(u, v); return this.p.length / 3 - 1; }
   /** Textures lie flat over the map, or run up the face for upright surfaces. */
@@ -31,12 +32,14 @@ function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: numb
 
 /** Fronts: 0 homes, 1 glass towers, 2 offices, 3 ground-floor shops. The style is a guess from building type and height, not a survey. */
 function buildings(d: Int16Array, x0: number, z0: number) {
-  const B = [new Buf(), new Buf(), new Buf(), new Buf()]; let k = 0, seed = 0;
+  // The second set stands where Lands Department models exist, and is hidden once those have loaded.
+  const sets = [0, 1].map(() => [new Buf(), new Buf(), new Buf(), new Buf()]); let B = sets[0]; let k = 0, seed = 0;
   const PAL = [[232, 224, 210], [214, 220, 222], [236, 222, 196], [226, 212, 206], [212, 220, 206], [240, 236, 228], [222, 202, 182], [206, 214, 224], [228, 206, 190]], TINT = [[214, 228, 236], [196, 214, 220], [222, 230, 226], [186, 204, 222]];
   const wall = (b: Buf, A: Vector2, C: Vector2, y0: number, y1: number, n: number[], lo: number[], hi: number[], u: number, v0: number, v1: number) => { const a = b.v(A.x, y0, A.y, n[0], 0, n[1], lo, 0, v0); b.v(C.x, y0, C.y, n[0], 0, n[1], lo, u, v0); b.v(C.x, y1, C.y, n[0], 0, n[1], hi, u, v1); b.v(A.x, y1, A.y, n[0], 0, n[1], hi, 0, v1); b.i.push(a, a + 2, a + 1, a, a + 3, a + 2); };
   while (k < d.length) {
     const lo = d[k++] / 10, hi = d[k++] / 10, fl = d[k++], nr = d[k++], rings: Vector2[][] = [];
     for (let r = 0; r < nr; r++) { const n = d[k++], q: Vector2[] = []; for (let i = 0; i < n; i++) q.push(new Vector2(x0 + d[k++] / 10, z0 + d[k++] / 10)); if (ShapeUtils.isClockWise(q) !== (r > 0)) q.reverse(); rings.push(q); }
+    const mx = rings[0].reduce((a, p) => a + p.x, 0) / rings[0].length, mz = rings[0].reduce((a, p) => a + p.y, 0) / rings[0].length; B = sets[cover.some(c => mx > c[0] && mz > c[1] && mx < c[2] && mz < c[3]) ? 1 : 0];
     seed = Math.floor((seed * 31 + Math.abs(rings[0][0].x * 7 + rings[0][0].y * 13)) % 997); const T = hi - lo, work = (fl & 7) === 1, style = work && T > 45 && seed % 3 ? 1 : work || (T > 20 && seed % 9 === 0) ? 2 : 0, pal = style === 1 ? TINT : PAL, sh = .9 + (seed % 13) / 100, c = pal[seed % pal.length].map(v => Math.min(255, v * sh)), dark = c.map(v => v * .66), roof = [150, 148, 142].map(v => v * sh), b = B[style], shop = T > 14 && !(fl & 16) ? lo + 6 : lo;
     for (const q of rings) for (let i = 0; i < q.length; i++) {
       const A = q[i], C = q[(i + 1) % q.length], dx = C.x - A.x, dz = C.y - A.y, l = Math.hypot(dx, dz); if (l < .05) continue; const n = [dz / l, -dx / l], plain = T < 5 || l < 1.5, U = Math.max(1, Math.round(l / 3.2)) / 4;
@@ -47,7 +50,7 @@ function buildings(d: Int16Array, x0: number, z0: number) {
     // Tall blocks get a plain plant room, set well inside the roof.
     if (T > 28 && nr === 1) { const q = rings[0], m = q.reduce((a, p) => a.add(p), new Vector2()).divideScalar(q.length), R = q.map(p => new Vector2(m.x + (p.x - m.x) * .38, m.y + (p.y - m.y) * .38)); if (Math.abs(ShapeUtils.area(R)) > 14 && inRing(m.x, m.y, q.map(p => [p.x, p.y])) && R.every(p => inRing(p.x, p.y, q.map(o => [o.x, o.y])))) { const y = hi + 3 + seed % 3; for (let i = 0; i < R.length; i++) { const A = R[i], C = R[(i + 1) % R.length], l = A.distanceTo(C) || 1; wall(B[0], A, C, hi, y, [(C.y - A.y) / l, -(C.x - A.x) / l], c.map(v => v * .8), c.map(v => v * .92), 0, 0, 0); } flat([R], y); } }
   }
-  return B.map(b => b.out());
+  return sets.flat().map(b => b.out());
 }
 
 /** Tree positions in wooded cells, kept off roads. Where each tree stands is made up; that the area is wooded comes from OpenStreetMap. */
@@ -65,7 +68,7 @@ function rail(e: number): Pt[] {
 }
 const other = (e: number, x: number, z: number, y: number, pad: number) => map.near(x, z, 9, y, 2).some(h => h.e !== e && h.d < map.edges[h.e].w / 2 + pad);
 
-function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number) {
+function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, D: StreetFile | null) {
   const s = new Buf(), m = new Buf(), w = new Buf(), inT = (x: number, z: number) => Math.floor(x / TILE) === tx && Math.floor(z / TILE) === tz, up = [0, 1, 0];
   const ground = (x: number, z: number) => { const v = hs[Math.max(0, Math.min(N - 1, Math.round((z - tz * TILE) / TERRAIN_STEP))) * N + Math.max(0, Math.min(N - 1, Math.round((x - tx * TILE) / TERRAIN_STEP)))]; return v === HOLE ? NaN : v / 20; };
   const at = (p: Pt, o: number, y = 0) => [p.x + p.rx * o, p.y + y, p.z + p.rz * o];
@@ -75,7 +78,7 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     for (const [q0, q1] of cuts) { const P = [lerp(q0), ...r.filter(p => p.s > q0 + .1 && p.s < q1 - .1), lerp(q1)]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i]; if (inT((a.x + b.x) / 2, (a.z + b.z) / 2)) m.quad(at(a, o - w / 2, .03), at(a, o + w / 2, .03), at(b, o + w / 2, .03), at(b, o - w / 2, .03), up, c); } }
   };
   for (const e of byTile.get(key) ?? []) {
-    const E = map.edges[e], r = rail(e), h = E.w / 2;
+    const E = map.edges[e], r = rail(e), h = E.w / 2; if (D && E.st === 0) continue;
     for (let i = 1; i < r.length; i++) {
       const a = r[i - 1], b = r[i]; if (!inT((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const n1 = [-a.rx, 0, -a.rz], n2 = [a.rx, 0, a.rz], th = E.st === 1 ? 1.2 : E.st === 0 ? 1.6 : 0;
       s.quad(at(a, -h), at(a, h), at(b, h), at(b, -h), up, ASPHALT);
@@ -99,38 +102,40 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
           w.quad(at(A1, o), at(A1, o, K), at(B1, o, K), at(B1, o), [-c.rx * g, 0, -c.rz * g], KERB, .5); w.quad(at(A1, o, K), at(A1, k, K), at(B1, k, K), at(B1, o, K), up, KERB, .5); w.quad(at(A1, k, K), at(A1, f, K), at(B1, f, K), at(B1, k, K), up, PAVE, .5); w.quad(at(A1, f, K), at(A1, f, -.9), at(B1, f, -.9), at(B1, f, K), [c.rx * g, 0, c.rz * g], KERB, .5); } } }
     if (E.st === 1) for (let S = 14; S < E.len - 8; S += 28) { const p = map.pose(e * 2, S); if (!inT(p.x, p.z)) continue; const g = ground(p.x, p.z); if (isNaN(g) || p.y - g < 4.5 || map.near(p.x, p.z, 9).some(q => q.e !== e && q.y < p.y - 2 && q.d < map.edges[q.e].w / 2 + 1)) continue; const c = 0.8; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = [-z, x]; const P = (k: number, y: number) => [p.x + x * c + t[0] * c * k, y, p.z + z * c + t[1] * c * k]; s.quad(P(-1, g - 1), P(1, g - 1), P(1, p.y - 1.1), P(-1, p.y - 1.1), [x, 0, z], DECK); } }
     // Markings that the data supports: a divider between opposite directions, recorded lanes, direction arrows and no-stopping lines.
-    const trim = Math.min(E.len * .3, h + 1.5);
+    if (D && E.st === 1) continue; const trim = Math.min(E.len * .3, h + 1.5);
     if (!E.ow && E.len > 12) line(r, 0, .14, WHITE, trim, E.len - trim, 2, 4);
     if (E.ln && E.len > 15) { const lw = E.w / E.ln, per = E.ow ? E.ln : 0; for (let k = 1; k < per; k++) line(r, -h + lw * k, .12, WHITE, trim, E.len - trim, 1.5, 4.5); if (!E.ow && E.ln % 2 === 0) for (let k = 1; k < E.ln; k++) if (k !== E.ln / 2) line(r, -h + lw * k, .12, WHITE, trim, E.len - trim, 1.5, 4.5); }
     for (const q of map.nsrOf.get(e) ?? []) { const f = Math.max(q.f, Math.min(h, E.len * .2)), t = Math.min(q.t, E.len - Math.min(h, E.len * .2)); line(r, (h - .35) * q.s, .11, YELLOW, f, t); if (q.tz === 1) line(r, (h - .62) * q.s, .11, YELLOW, f, t); }
     if (E.len > 25) for (let S = Math.min(18, E.len / 2); S < E.len; S += 60) for (const d of E.ow ? [e * 2] : [e * 2, e * 2 + 1]) { const p = map.lanePose(d, S); if (!inT(p.x, p.z)) continue; const X = (f: number, o: number) => [p.x + p.fx * f - p.fz * o, p.y + p.slope * f + .035, p.z + p.fz * f + p.fx * o]; m.quad(X(-1.5, -.09), X(-1.5, .09), X(.6, .09), X(.6, -.09), up, WHITE); m.quad(X(.6, -.42), X(.6, .42), X(1.9, .02), X(1.9, -.02), up, WHITE); }
   }
-  for (const v of nodeTile.get(key) ?? []) { const l = map.at[v]; if (!l.length) continue; const R = Math.max(...l.map(i => map.edges[i].w)) / 2, p = map.pose(map.outgoing(v)[0], 0), c = s.v(p.x, p.y - .015, p.z, 0, 1, 0, ASPHALT, p.x * .25, p.z * .25); for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; s.v(p.x + Math.cos(a) * R, p.y - .015, p.z + Math.sin(a) * R, 0, 1, 0, ASPHALT, (p.x + Math.cos(a) * R) * .25, (p.z + Math.sin(a) * R) * .25); if (k) s.i.push(c, c + k + 1, c + k); }
+  for (const v of nodeTile.get(key) ?? []) { const l = map.at[v]; if (!l.length || (D && l.every(i => map.edges[i].st === 0))) continue; const R = Math.max(...l.map(i => map.edges[i].w)) / 2, p = map.pose(map.outgoing(v)[0], 0), c = s.v(p.x, p.y - .015, p.z, 0, 1, 0, ASPHALT, p.x * .25, p.z * .25); for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; s.v(p.x + Math.cos(a) * R, p.y - .015, p.z + Math.sin(a) * R, 0, 1, 0, ASPHALT, (p.x + Math.cos(a) * R) * .25, (p.z + Math.sin(a) * R) * .25); if (k) s.i.push(c, c + k + 1, c + k); }
   }
   // Fill thin gaps between roads with concrete. Cells reach under the roads beside them, so their square edges stay hidden.
   // Side-by-side roads can be at different heights on a hill, so the filling slopes from one edge to the other.
   const top = (x: number, z: number) => { let y = 0, w = 0; for (const h of map.near(x, z, 12)) { const E = map.edges[h.e]; if (E.st !== 0) continue; const d = h.d - E.w / 2; if (d < .05) return h.y - .02; const k = 1 / d ** 2; y += h.y * k; w += k; } return w ? y / w - .02 : NaN; };
   const patch = (x: number, z: number, w: number) => [[x, z], [x, z + w], [x + w, z + w], [x + w, z]].map(([a, b]) => [a, top(a, b), b]), range = (P: number[][]) => Math.max(...P.map(p => p[1])) - Math.min(...P.map(p => p[1]));
   const paved = (x: number, z: number) => map.near(x, z, 9).some(h => map.edges[h.e].st === 0 && h.d < map.edges[h.e].w / 2 - .1);
-  for (const [x, z] of gaps(map, byTile.get(key) ?? [], tx * TILE, tz * TILE, TILE)) {
+  if (!D) for (const [x, z] of gaps(map, byTile.get(key) ?? [], tx * TILE, tz * TILE, TILE)) {
     const P = patch(x - .5, z - .5, 2), r = range(P); if (!(r < 4)) continue; if (r < .06) { s.quad(P[0], P[1], P[2], P[3], up, DECK); continue; }
     // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
   }
-  return [s.out(), m.out(), w.out()];
+  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), tr = D ? streets(D, shapes, atlas, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : new Float32Array();
+  return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr };
 }
 
 self.onmessage = async (ev: MessageEvent) => {
   const q = ev.data;
   if (q.init) {
-    base = q.init; map = await loadRoads(base + 'roads.bin'); const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
+    base = q.init; map = await loadRoads(base + 'roads.bin'); cover = await fetch(base + 'b/index.json').then(r => (r.ok ? r.json() : { cover: [] })).then(i => i.cover).catch(() => []);
+    const js = (u: string) => fetch(base + u).then(r => (r.ok ? (u.endsWith('.bin') ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))) : r).json() : null)).catch(() => null), [ix, sy, at] = await Promise.all([js('s/index.json'), js('s/sym.bin'), js('s/signs.json')]); if (ix && sy) { real = new Set(ix); shapes = sy; atlas = at ?? {}; } const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
     for (const e of map.edges) for (let i = 1; i < e.cum.length; i++) add(byTile, `${Math.floor((e.pts[i * 3] + e.pts[i * 3 - 3]) / 2 / TILE)}_${Math.floor((e.pts[i * 3 + 2] + e.pts[i * 3 - 1]) / 2 / TILE)}`, e.i);
     map.nodes.forEach((p, i) => add(nodeTile, `${Math.floor(p[0] / TILE)}_${Math.floor(p[1] / TILE)}`, i)); postMessage({ ready: true }); return;
   }
   try {
     const r = await fetch(`${base}t/${q.key}.bin`); if (!r.ok) throw new Error(String(r.status)); const b = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const [N, L] = new Int32Array(b, 0, 2), hs = new Int16Array(b, 8, N * N), bd = new Int16Array(b.slice(8 + N * N * 2, 8 + N * N * 2 + L * 2)), cv = new Uint8Array(b, 8 + N * N * 2 + L * 2, N * N), [tx, tz] = q.key.split('_').map(Number);
-    const [rs, mk, pv] = roads(q.key, tx, tz, hs, cv, N), [b0, b1, b2, b3] = buildings(bd, tx * TILE, tz * TILE); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, cv, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, cv, N, tx * TILE, tz * TILE, 4), b0, b1, b2, b3, w: pv, tr: trees(hs, cv, N, tx * TILE, tz * TILE), r: rs, m: mk, hs: hs.slice() };
+    const D: StreetFile | null = real.has(q.key) ? await fetch(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const [b0, b1, b2, b3, b4, b5, b6, b7] = buildings(bd, tx * TILE, tz * TILE); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, cv, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, cv, N, tx * TILE, tz * TILE, 4), b0, b1, b2, b3, b4, b5, b6, b7, ...st, tr: tr0, hs: hs.slice() };
     const tr: ArrayBuffer[] = []; for (const v of Object.values(o)) if (v instanceof Int16Array || v instanceof Float32Array) tr.push(v.buffer as ArrayBuffer); else for (const a of Object.values(v)) tr.push(a.buffer as ArrayBuffer);
     (postMessage as any)({ key: q.key, ...o }, tr);
   } catch (e) { postMessage({ key: q.key, error: String(e) }); }

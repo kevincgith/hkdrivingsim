@@ -43,3 +43,15 @@ export function sky(haze: string) {
     for (let i = 0; i < 26; i++) { const x = r() * 1024, y = 90 + r() * 120, W = 50 + r() * 110; for (let k = 0; k < 9; k++) { const X = x + (r() - .5) * W * 1.5, Y = y + (r() - .5) * 14, R = 12 + r() * 26; for (const o of [-1024, 0, 1024]) { const c = g.createRadialGradient(X + o, Y, 0, X + o, Y, R); c.addColorStop(0, 'rgba(255,255,255,.2)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(X + o - R, Y - R, R * 2, R * 2); } } } });
   t.mapping = THREE.EquirectangularReflectionMapping; return t;
 }
+
+/** Pavement railing: a 2 m panel of upright bars on a clear background. */
+export function railing(aniso: number) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d')!; g.fillStyle = '#8f9496'; g.fillRect(0, 4, 256, 9); g.fillRect(0, 104, 256, 7); for (let i = 0; i < 16; i++) g.fillRect(i * 16 + 5, 8, 5, 98); g.fillRect(0, 0, 9, 128);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
+}
+/** Traffic light faces: vehicle signal on the left half, pedestrian signal on the right. Pedestrians cross while vehicles wait. */
+export function lamps(go: boolean) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 192; const g = c.getContext('2d')!; g.fillStyle = '#121314'; g.fillRect(0, 0, 128, 192); const dot = (x: number, y: number, r: number, on: boolean, a: string, b: string) => { g.fillStyle = on ? a : b; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  dot(32, 34, 23, !go, '#ff2a1c', '#3a100c'); dot(32, 96, 23, false, '#ffb020', '#3d2a08'); dot(32, 158, 23, go, '#20f08a', '#0a3320'); dot(96, 50, 30, go, '#ff2a1c', '#3a100c'); dot(96, 142, 30, !go, '#20f08a', '#0a3320');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}

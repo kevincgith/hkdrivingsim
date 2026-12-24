@@ -10,6 +10,7 @@ interface Source { file: string; url: string; md5Url?: string }
 const SOURCES: Source[] = [
   { file: 'RdNet_IRNP.gdb.zip', url: 'https://static.data.gov.hk/td/road-network-v2/RdNet_IRNP.gdb.zip' },
   { file: 'rdnet-updated.csv', url: 'https://static.data.gov.hk/td/road-network-v2/DATA_LAST_UPDATED_DATE.csv' },
+  { file: 'dTAD_IRNP.gdb.zip', url: 'https://static.data.gov.hk/td/traffic-aids-drawings-v2/dTAD_IRNP.gdb.zip' },
   { file: 'dtm.zip', url: 'https://www.landsd.gov.hk/landsd_psi_data/SMO/data/Whole_HK_DTM_5m.zip' },
   { file: 'hk.osm.pbf', url: 'https://download.geofabrik.de/asia/china/hong-kong-latest.osm.pbf', md5Url: 'https://download.geofabrik.de/asia/china/hong-kong-latest.osm.pbf.md5' },
 ];
