@@ -8,7 +8,7 @@
 6. **Terrain** is the Lands Department 5 m Digital Terrain Model.
 7. **Inspiration.** hodgson-driving-test.vercel.app: borrowed ideas (road-sign look, few choices before one clear Start button, route drawn as a map). No code, text or art copied.
 8. **Turn records that disagree with the map.** In 47 records the stated road end does not match where the two roads meet. The junction the roads really share is used. Two records whose roads never touch are skipped.
-9. **Road heights** are worked out, not recorded. They follow the terrain model with a 20% steepness limit and at least 5.4 m between crossing levels. The terrain file is in whole metres, so small slopes are approximate. Eight OpenStreetMap bridge tags that contradict the road data are ignored.
+9. **Road heights** were first worked out from the terrain model. Replaced by surveyed heights, see 48.
 10. **Building heights.** 7,958 of 15,073 building outlines on the island have no height in OpenStreetMap, so theirs is estimated.
 11. **No roads added from OpenStreetMap.** It supplies only buildings, land cover, lane counts, and names missing from the Transport Department file. Such names are marked.
 12. **Speed limit.** Where none is recorded, the general 50 km/h limit is shown with a dotted ring and marked as not recorded.
@@ -47,3 +47,8 @@
 45. **Following camera.** Vehicles between the camera and the car are not drawn, so a bus cannot fill the screen. They still take up their place on the road.
 46. **Disabled parking on Hennessy Road** outside Hysan Place was checked: symbol 1180B appears there five times in the Transport Department drawings, so it stays.
 47. **Vehicle shapes.** Buses, minibuses, vans and trams have rounded bodies, separate windows and plain fronts with blank destination displays and number plates. Shapes are generic; no operator colours, names or routes.
+48. **Road heights from the survey.** The Lands Department 1:1000 maps hold 35,653 spot heights, of which about 8,300 lie on our roads. A smooth curve is fitted through them (`scripts/heights.ts`). Every fifth point was held back to test it: typical error 0.26 m on the ground and 0.37 m on flyovers, 9 in 10 within 1.2 m and 2.8 m. The old heights were typically 1.6 m out, 9 in 10 within 7.2 m. Between surveyed points heights are still estimated. Points on footbridges, walls and slopes beside a road are set aside by the fit. A final pass limits slope to 20% and headroom to 4.6 m, and 12 of 804 crossings have under 5.1 m of headroom.
+49. **Merging roads** share one height for as long as they overlap, unless the survey shows two levels. Where decks are stacked, markings and surfaces use the right deck, not an average.
+50. **Tunnel depth** is not in the data. Tunnels are kept 6.6 m or more under the ground and rise to their mouths in an open cutting with walls. Depth and wall shape are guesses.
+51. **Sea** is the open water reached from the harbour without crossing a surveyed shore line, so underpasses below sea level stay dry. The rough terrain grid is shifted to pass through the surveyed ground heights.
+52. **Bus stop poles** move back to the real kerb where the estimated road width put them on the road.

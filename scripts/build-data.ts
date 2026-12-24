@@ -1,4 +1,5 @@
 /** Turns data/raw into the files the browser loads. Run: npm run data:build */
+import { readShore, readSpots, solve } from './heights';
 import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
@@ -150,6 +151,22 @@ const gx = (x: number) => (x - X0) / S, gz = (z: number) => (z - Z0) / S;
 const samp = (A: Float32Array, x: number, z: number) => { const u = Math.max(0, Math.min(W - 1.001, gx(x))), v = Math.max(0, Math.min(H - 1.001, gz(z))), i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * W + i; return (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + W] * (1 - f) + A[k + W + 1] * f) * g; };
 const around = (x: number, z: number, r: number) => { const o: number[] = [], i0 = Math.round(gx(x)), j0 = Math.round(gz(z)); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const I = i0 + i, J = j0 + j; if (I >= 0 && J >= 0 && I < W && J < H) o.push(dtm[J * W + I]); } return o.sort((a, b) => a - b); };
 log(`terrain ${W}x${H}`);
+// The sea is the open water reached from the harbour without crossing a surveyed shore line. Other cells that read 0 are land with no reading.
+const spotAll = readSpots(), wet = new Uint8Array(W * H);
+{ const wall = new Uint8Array(W * H), far = new Uint8Array(W * H), R = 30; for (const l of readShore()) for (let i = 1; i < l.length; i++) { const n = Math.ceil(Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) / 1.5) + 1; for (let k = 0; k <= n; k++) { const I = Math.round(gx(l[i - 1][0] + (l[i][0] - l[i - 1][0]) * k / n)), J = Math.round(gz(l[i - 1][1] + (l[i][1] - l[i - 1][1]) * k / n)); if (I >= 0 && J >= 0 && I < W && J < H) wall[J * W + I] = 1; } }
+  for (let j = 0; j < H; j += 6) for (let i = 0; i < W; i += 6) if (dtm[j * W + i] > 0) for (let b = Math.max(0, j - R); b < Math.min(H, j + R); b++) far.fill(1, b * W + Math.max(0, i - R), b * W + Math.min(W, i + R));
+  const q: number[] = []; for (let k = 0; k < far.length; k++) if (!far[k] && !dtm[k]) { wet[k] = 1; q.push(k); }
+  while (q.length) { const k = q.pop()!, i = k % W; for (const [o, ok] of [[1, i < W - 1], [-1, i > 0], [W, k + W < wet.length], [-W, k >= W]] as const) { const j = k + o; if (ok && !wet[j] && !dtm[j]) { wet[j] = 1; if (!wall[j]) q.push(j); } } }
+  // Land cells with no reading take the average of their neighbours, working inwards.
+  let land: number[] = []; for (let k = 0; k < wet.length; k++) if (!wet[k] && !dtm[k]) land.push(k); const total = land.length, open = new Uint8Array(W * H); for (const k of land) open[k] = 1;
+  while (land.length) { const next: number[] = [], done: [number, number][] = []; for (const k of land) { let s = 0, n = 0; for (const o of [1, -1, W, -W]) { const j = k + o; if (j >= 0 && j < wet.length && !open[j] && !wet[j]) { s += dtm[j]; n++; } } if (n) done.push([k, Math.max(2, s / n)]); else next.push(k); } if (!done.length) { for (const k of next) dtm[k] = 3; break; } for (const [k, h] of done) { dtm[k] = h; open[k] = 0; } land = next; }
+  log(`land cells that read as sea ${total}`); }
+// The grid is in whole metres and rough in the city, so it is shifted to pass through the surveyed ground heights.
+{ const add = new Float32Array(W * H), sum = new Float32Array(W * H), R = 14, use = spotAll.filter(s => !s.up), before: number[] = [], after: number[] = []; const kept = process.env.HOLD ? use.filter((_, i) => i % 5) : use;
+  for (const s of kept) { const r = s.h - samp(dtm, s.x, s.z); if (Math.abs(r) > 12) continue; const I = Math.round(gx(s.x)), J = Math.round(gz(s.z)); for (let b = Math.max(0, J - R); b <= Math.min(H - 1, J + R); b++) for (let a = Math.max(0, I - R); a <= Math.min(W - 1, I + R); a++) { const d = Math.hypot(a - gx(s.x), b - gz(s.z)); if (d > R) continue; const w = (1 - d / R) ** 2 / (d * d + .3); add[b * W + a] += w * r; sum[b * W + a] += w; } }
+  const was = Float32Array.from(dtm); for (let k = 0; k < dtm.length; k++) if (!wet[k] && sum[k]) dtm[k] = Math.max(.5, dtm[k] + add[k] / (sum[k] + .004));
+  for (const s of process.env.HOLD ? use.filter((_, i) => i % 5 === 0) : use) { before.push(Math.abs(samp(was, s.x, s.z) - s.h)); after.push(Math.abs(samp(dtm, s.x, s.z) - s.h)); } const p = (a: number[], f: number) => { a.sort((x, y) => x - y); return a[Math.floor(a.length * f)].toFixed(2); };
+  if (before.length) log(`ground against ${before.length} surveyed heights${process.env.HOLD ? ' HELD BACK' : ''}: typical error ${p(before, .5)} m to ${p(after, .5)} m, 9 in 10 within ${p(before, .9)} m to ${p(after, .9)} m`); }
 
 // An OpenStreetMap bridge tag is dropped when the Transport Department puts another road above this one.
 let undo = 0; const hit = (s: typeof segs[0], o: typeof segs[0]) => { const rx = s.b[0] - s.a[0], rz = s.b[1] - s.a[1], sx = o.b[0] - o.a[0], sz = o.b[1] - o.a[1], den = rx * sz - rz * sx; if (Math.abs(den) < 1e-6) return false; const qx = o.a[0] - s.a[0], qz = o.a[1] - s.a[1], t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den; return t > .001 && t < .999 && u > .001 && u < .999; };
@@ -157,7 +174,7 @@ segs.forEach(s => { const e = edges[s.e]; if (!e.ss || e.st !== 1) return; for (
 log(`OpenStreetMap bridge tags dropped as contradictory ${undo}`);
 
 // Road heights: smooth every road through the terrain readings that can be trusted.
-const V: { h: number; d: number; w: number; nb: number[]; nl: number[] }[] = nodes.map(() => ({ h: 0, d: 0, w: 0, nb: [], nl: [] }));
+const V: { h: number; d: number; w: number; top?: number; nb: number[]; nl: number[] }[] = nodes.map(() => ({ h: 0, d: 0, w: 0, nb: [], nl: [] }));
 const ev: { p: P2; v: number }[][] = [];
 const elev = new Grid<number>(25); segs.forEach((s, i) => { if (edges[s.e].st === 1) elev.addSeg(s.a, s.b, i); });
 const nearDeck = (x: number, z: number, pad: number, skip = -1) => { for (const j of elev.near(x, z, 12 + pad)) { const s = segs[j]; if (s.e !== skip && segD(x, z, s.a, s.b).d < edges[s.e].w / 2 + pad) return true; } return false; };
@@ -181,30 +198,21 @@ type Cross = { u: [number, number, number]; l: [number, number, number] }; const
   const seen = new Set<string>(); for (const c of vg.m.values()) for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) { const A = vs[c[i]], B = vs[c[j]]; if (A.e === B.e) continue; const ea = edges[A.e], eb = edges[B.e], ord = ea.lv - eb.lv || ea.lay - eb.lay; if (!ord) continue; const k = c[i] < c[j] ? `${c[i]},${c[j]}` : `${c[j]},${c[i]}`; if (seen.has(k)) continue; seen.add(k);
     const rx = A.b.p[0] - A.a.p[0], rz = A.b.p[1] - A.a.p[1], sx = B.b.p[0] - B.a.p[0], sz = B.b.p[1] - B.a.p[1], den = rx * sz - rz * sx; if (Math.abs(den) < 1e-6) continue; const qx = B.a.p[0] - A.a.p[0], qz = B.a.p[1] - A.a.p[1], t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den; if (t < -.01 || t > 1.01 || u < -.01 || u > 1.01 || [A.a.v, A.b.v].some(v => v === B.a.v || v === B.b.v)) continue;
     const pa: [number, number, number] = [A.a.v, A.b.v, t], pb: [number, number, number] = [B.a.v, B.b.v, u]; crosses.push(ord > 0 ? { u: pa, l: pb } : { u: pb, l: pa }); } }
-const K = 60, relax = (n: number) => { for (let it = 0; it < n; it++) for (let i = it & 1 ? V.length - 1 : 0; it & 1 ? i >= 0 : i < V.length; it & 1 ? i-- : i++) { const v = V[i]; let a = v.w * v.d, b = v.w; for (let j = 0; j < v.nb.length; j++) { const k = K * v.nl[j]; a += k * V[v.nb[j]].h; b += k; } if (b) v.h = a / b; } };
-relax(400);
 // Roads that split from one junction cannot be 5 m apart straight away, so crossings close to a shared junction are left out.
 const vEdge = new Map<number, number>(); ev.forEach((L, e) => L.forEach(q => { if (q.v >= nodes.length) vEdge.set(q.v, e); }));
 const nearShared = (c: Cross) => { const reach = (s: number[]) => { const seen = new Map<number, number>(s.map(v => [v, 0])), q = [...s]; while (q.length) { const v = q.shift()!, d = seen.get(v)!; for (let j = 0; j < V[v].nb.length; j++) { const n = V[v].nb[j], nd = d + 1 / V[v].nl[j]; if (nd < 36 && nd < (seen.get(n) ?? 1e9)) { seen.set(n, nd); q.push(n); } } } return seen; }; const A = reach(c.u.slice(0, 2)), B = reach(c.l.slice(0, 2)); for (const v of A.keys()) if (B.has(v)) return true; return false; };
-const hard = crosses.filter(c => !nearShared(c)), CLEAR = 5.4, GRADE = .2; let tight = 0;
-const at = (c: [number, number, number]) => V[c[0]].h * (1 - c[2]) + V[c[1]].h * c[2];
-const clearance = () => { tight = 0; for (const c of hard) { const g = CLEAR - (at(c.u) - at(c.l)); if (g <= .02) continue; if (g > .3) tight++; const low = V[c.l[0]].w === 0 || V[c.l[1]].w === 0; if (low) { for (const i of c.l.slice(0, 2)) V[i].h -= g / 2; for (const i of c.u.slice(0, 2)) V[i].h += g / 2 * ease[i]; } else { const soft = Math.max(V[c.l[0]].w, V[c.l[1]].w) < .1 ? .35 : .08; for (const i of c.u.slice(0, 2)) V[i].h += g * (1 - soft); for (const i of c.l.slice(0, 2)) V[i].h -= g * soft; } } };
-// How easily a point moves: trusted ground readings hold still, decks and tunnels give way.
-const ease = V.map(v => (v.w >= .4 && !(v.w === .5) ? .12 : v.w > 0 && v.w < .1 ? .5 : 1));
-const anchor = (k: number) => { for (const v of V) if (v.w) v.h += (v.d - v.h) * Math.min(1, v.w) * k; };
-const grade = () => { for (let i = 0; i < V.length; i++) for (let j = 0; j < V[i].nb.length; j++) { const n = V[i].nb[j]; if (n < i) continue; const m = GRADE / V[i].nl[j], d = V[n].h - V[i].h; if (Math.abs(d) <= m) continue; const c = (Math.abs(d) - m) * Math.sign(d), q = ease[i] / (ease[i] + ease[n]); V[i].h += c * q; V[n].h -= c * (1 - q); } };
-for (let r = 0; r < 30; r++) { relax(6); for (let k = 0; k < 12; k++) { clearance(); grade(); } }
-for (let k = 0; k < 900; k++) { if (k < 600) anchor(.02); grade(); clearance(); }
-if (process.env.DEBUG) for (const c of crosses) { const f = (x: [number, number, number]) => { const e = vEdge.get(x[0]) ?? vEdge.get(x[1]); return e === undefined ? 'node' : `${edges[e].id} ${names[edges[e].n]?.[0] ?? ''} lay${edges[e].lay} st${edges[e].st}`; }; const X = V[c.u[0]].d, Y = V[c.l[0]].d; if (CLEAR - at(c.u) + at(c.l) > .3 || /Cotton|Castle/.test(f(c.u) + f(c.l))) console.log('  X', f(c.u), at(c.u).toFixed(1), 'dtm', X.toFixed(1), '| over |', f(c.l), at(c.l).toFixed(1), 'dtm', Y.toFixed(1), hard.includes(c) ? '' : 'shared'); }
-// Ease the kinks the hard limits leave behind.
-for (let r = 0; r < 60; r++) { const h = V.map(v => { if (v.nb.length !== 2) return v.h; const a = v.nl[0], b = v.nl[1]; return v.h * .5 + .5 * (V[v.nb[0]].h * a + V[v.nb[1]].h * b) / (a + b); }); if (r % 3 === 0) V.forEach((v, i) => { v.h = h[i]; }); grade(); clearance(); }
-for (let k = 0; k < 500; k++) { clearance(); grade(); }
-log(`crossings ${crosses.length}, away from a shared junction ${hard.length}, still under 5.3 m ${tight}`);
-edges.forEach((e, k) => { const full = ev[k].map(q => [q.p[0], q.p[1], V[q.v].h]); e.pts = full as any; const r = rdp(full, .2, .12); let px = 0, pz = 0, py = 0; e.p = []; for (const q of r) { const X = Math.round(q[0] * 10), Z = Math.round(q[1] * 10), Y = Math.round(q[2] * 10); e.p.push(X - px, Z - pz, Y - py); px = X; pz = Z; py = Y; } });
+const hard = crosses.filter(c => !nearShared(c)), CLEAR = 5.4, GRADE = .2;
+const vpos: P2[] = []; ev.forEach(L => L.forEach(q => { vpos[q.v] = q.p; })); nodes.forEach((p, i) => { vpos[i] ??= p; });
+// Tunnels keep their roof, 5.4 m above the road, under the ground. Near each mouth the slope limit wins and the road comes up in an open cutting.
+{ const deep = new Set<number>(), open = new Set<number>(); edges.forEach((e, k) => { for (const q of ev[k]) (e.st === 2 ? deep : open).add(q.v); }); for (const v of deep) if (!open.has(v)) V[v].top = samp(dtm, ...vpos[v]) - 6.6; }
+solve({ V, pos: vpos, lines: ev.map(L => L.map(q => q.v)), roads: edges, spots: spotAll, over: hard, clear: CLEAR, grade: GRADE, hold: !!process.env.HOLD, name: e => `${edges[e].id} ${names[edges[e].n]?.[0] ?? '-'}${edges[e].ss ? ' osm' : ''}`, log });
+if (process.env.HOLD) process.exit(0);
+log(`crossings ${crosses.length}, away from a shared junction ${hard.length}`);
+edges.forEach((e, k) => { const full = ev[k].map(q => [q.p[0], q.p[1], V[q.v].h]); e.pts = full as any; const r = rdp(full, .2, .03); let px = 0, pz = 0, py = 0; e.p = []; for (const q of r) { const X = Math.round(q[0] * 10), Z = Math.round(q[1] * 10), Y = Math.round(q[2] * 100); e.p.push(X - px, Z - pz, Y - py); px = X; pz = Z; py = Y; } });
 
 // ---------------------------------------------------------------- 6. ground surface: remove decks, seat roads, open tunnel mouths
 const HOLE = -32768, ter = Float32Array.from(dtm), fixed = new Uint8Array(W * H), sea = new Uint8Array(W * H);
-for (let i = 0; i < ter.length; i++) if (dtm[i] === 0) sea[i] = 1;
+for (let i = 0; i < ter.length; i++) if (wet[i]) sea[i] = 1;
 const paint = (st: number, pad: number, fn: (k: number, d: number, h: number, e: E) => void) => { for (const e of edges) { if (e.st !== st) continue; const p = e.pts as any as number[][], R = e.w / 2 + pad; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; for (let J = Math.max(0, Math.ceil(gz(Math.min(a[1], b[1]) - R))); J <= Math.min(H - 1, gz(Math.max(a[1], b[1]) + R)); J++) for (let I = Math.max(0, Math.ceil(gx(Math.min(a[0], b[0]) - R))); I <= Math.min(W - 1, gx(Math.max(a[0], b[0]) + R)); I++) { const r = segD(X0 + I * S, Z0 + J * S, a, b); if (r.d <= R) fn(J * W + I, r.d - e.w / 2, a[2] + (b[2] - a[2]) * r.t, e); } } } };
 const deck = new Uint8Array(W * H); paint(1, 9, k => { deck[k] = 1; });
 const rd = new Float32Array(W * H).fill(1e9), rh = new Float32Array(W * H).fill(1e9), lowH = new Float32Array(W * H).fill(1e9);
@@ -215,10 +223,11 @@ for (let k = 0; k < ter.length; k++) { if (rd[k] < 7.5) { ter[k] = Math.min(rh[k
   while (todo.length) { const next: number[] = [], done: [number, number, number][] = []; for (const k of todo) { let s = 0, n = 0, w = 0; for (const o of [1, -1, W, -W]) { const j = k + o; if (j >= 0 && j < ter.length && !q[j] && ter[j] !== HOLE) { s += ter[j]; n++; w += sea[j]; } } if (n) done.push([k, s / n, w / n]); else next.push(k); } if (!done.length) break; for (const [k, h, w] of done) { ter[k] = Math.min(h, dtm[k] || h); q[k] = 0; if (w > .6) { sea[k] = 1; seaDeck.push(k); } } todo = next; } }
 for (let k = 0; k < ter.length; k++) if (sea[k]) ter[k] = -3;
 paint(1, 6, (k, _d, h) => { if (ter[k] > h - .3) ter[k] = h - .3; });
-const roadUnder = (k: number) => fixed[k];
-paint(2, 2.5, (k, _d, h) => { if (!roadUnder(k) && ter[k] > h - 1.5 && ter[k] < h + 8.5) ter[k] = HOLE; });
-for (let k = 0; k < ter.length; k++) if (ter[k] === HOLE && fixed[k]) ter[k] = rh[k] - .18;
+// Over a tunnel road: ground above the roof stays, ground lower than that is dug out to the road, and a gap is left only where one meets the other.
+{ const cut = new Uint8Array(W * H); paint(2, 1.5, (k, _d, h) => { if (fixed[k] || sea[k]) return; if (ter[k] > h + 5.9) cut[k] = Math.max(cut[k], 1); else { cut[k] = 2; ter[k] = Math.min(ter[k], h - .3); } });
+  for (let k = 0; k < cut.length; k++) if (cut[k] === 1) { let by = false; for (const o of [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]) if (cut[k + o] === 2) by = true; if (by) ter[k] = HOLE; } }
 
+if (process.env.DEBUG) { const show = (n: string, f: (k: number) => boolean) => { const seen = new Uint8Array(W * H), o: [number, number, number][] = []; for (let k = 0; k < seen.length; k++) if (!seen[k] && f(k)) { const q = [k]; seen[k] = 1; let c = 0; while (q.length) { const a = q.pop()!; c++; for (const d of [1, -1, W, -W]) { const b = a + d; if (b >= 0 && b < seen.length && !seen[b] && f(b)) { seen[b] = 1; q.push(b); } } } o.push([c, X0 + k % W * S, Z0 + Math.floor(k / W) * S]); } o.sort((a, b) => b[0] - a[0]); log(n, o.length, 'patches', o.slice(0, 14).map(p => p.join('/')).join('  ')); }; show('sea', k => !!sea[k]); show('sea far from dtm 0', k => !!sea[k] && !wet[k]); show('hole', k => ter[k] === HOLE); }
 // ---------------------------------------------------------------- 7. land cover and buildings
 const cover = new Uint8Array(W * H); // 0 paved, 1 green, 2 pitch
 const raster = (ps: P2[][][], v: number) => { for (const p of ps) { const r = p[0]; let z0 = 1e9, z1 = -1e9; for (const q of r) { z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } for (let J = Math.max(0, Math.ceil(gz(z0))); J <= Math.min(H - 1, gz(z1)); J++) { const z = Z0 + J * S, c: number[] = []; for (const g of p) for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i][1] > z !== g[j][1] > z) c.push((g[j][0] - g[i][0]) * (z - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]); c.sort((a, b) => a - b); for (let i = 0; i + 1 < c.length; i += 2) for (let I = Math.max(0, Math.ceil(gx(c[i]))); I <= Math.min(W - 1, gx(c[i + 1])); I++) cover[J * W + I] = v; } } };
@@ -251,7 +260,7 @@ all = all.filter(b => !gone.has(b)).concat(extra);
 log(`buildings trimmed for roads ${cut}`);
 
 // ---------------------------------------------------------------- 8. write
-const OUT = 'public/data'; fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(`${OUT}/t`, { recursive: true });
+const OUT = 'public/data'; fs.rmSync(`${OUT}/t`, { recursive: true, force: true }); /* streets and buildings live beside it and stay */ fs.mkdirSync(`${OUT}/t`, { recursive: true });
 const N = TILE / S + 1, tb = new Map<string, B[]>(); for (const b of all) { let x = 0, z = 0; for (const q of b.r[0]) { x += q[0]; z += q[1]; } const k = `${Math.floor(x / b.r[0].length / TILE)}_${Math.floor(z / b.r[0].length / TILE)}`; tb.get(k)?.push(b) ?? tb.set(k, [b]); }
 const tiles: string[] = []; let bytes = 0;
 for (let tz = T0[1]; tz < T1[1]; tz++) for (let tx = T0[0]; tx < T1[0]; tx++) {

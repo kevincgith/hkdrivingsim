@@ -21,7 +21,7 @@ export class RoadMap {
       const n = r.p.length / 3, pts = new Float32Array(n * 3), cum = new Float32Array(n); let x = 0, z = 0, y = 0;
       for (let k = 0; k < n; k++) {
         x += r.p[k * 3]; z += r.p[k * 3 + 1]; y += r.p[k * 3 + 2];
-        pts[k * 3] = x / 10; pts[k * 3 + 1] = y / 10; pts[k * 3 + 2] = z / 10;
+        pts[k * 3] = x / 10; pts[k * 3 + 1] = y / 100; pts[k * 3 + 2] = z / 10;
         if (k) cum[k] = cum[k - 1] + Math.hypot(pts[k * 3] - pts[k * 3 - 3], pts[k * 3 + 2] - pts[k * 3 - 1]);
       }
       return { ...r, p: [], i, pts, cum, len: cum[n - 1] };

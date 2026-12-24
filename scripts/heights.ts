@@ -1,0 +1,80 @@
+/** Road heights: a smooth surface fitted through surveyed spot heights, with the terrain grid filling in between. */
+import fs from 'node:fs'; import AdmZip from 'adm-zip'; import { ORIGIN } from '../src/config/areas';
+export interface Spot { x: number; z: number; h: number; up: boolean }
+/** Surveyed heights from the 1:1000 maps. `up` marks those taken on a raised structure (type SHE) rather than the ground (SHG). */
+export function readSpots(dir = 'data/raw/ib1000'): Spot[] {
+  const o = new Map<string, Spot>(); if (!fs.existsSync(dir)) return [];
+  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/SpotHeight.gml')); if (!e) continue;
+    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const g = (k: string) => new RegExp(`<(?:\\w+:)?${k}>([^<]*)`).exec(m)?.[1] ?? '', p = /<gml:pos>([\d.]+) ([\d.]+)/.exec(m), h = parseFloat(g('HEIGHTVALUE')); if (!p || isNaN(h) || g('SPOTHEIGHTSTATUS') !== 'E') continue; o.set(g('SPOTHEIGHTID'), { x: +p[2] - ORIGIN.e, z: ORIGIN.n - +p[1], h, up: g('FEATURETYPE') === 'SHE' }); } }
+  return [...o.values()];
+}
+/** Surveyed shore lines: high water, sea walls and coastal walls. */
+export function readShore(dir = 'data/raw/ib1000'): [number, number][][] {
+  const o: [number, number][][] = []; if (!fs.existsSync(dir)) return o;
+  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/CartoHydroLine.gml')); if (!e) continue;
+    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) if (/<fme:CARTOHYDROLINETYPE>(HW|SW|CW)</.test(m)) for (const g of m.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number), l: [number, number][] = []; for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); if (l.length > 1) o.push(l); } }
+  return o;
+}
+export interface Vert { h: number; d: number; w: number; /** Highest allowed, for tunnels under the ground. */ top?: number; nb: number[]; nl: number[] }
+type At = [a: number, b: number, t: number];
+export interface Problem {
+  V: Vert[]; pos: [number, number][]; lines: number[][]; roads: { st: number; lv: number; lay: number; w: number }[]; spots: Spot[];
+  /** Upper and lower road at every crossing that needs headroom. */
+  over: { u: At; l: At }[]; clear: number; grade: number; hold?: boolean; name?: (e: number) => string; log: (s: string) => void;
+}
+/** Chosen by holding back every fifth surveyed height and comparing: a stiff curve that trusts the coarse terrain grid very little. */
+const STIFF = 15000;
+interface Row { i: number[]; c: number[]; b: number; w: number }
+export function solve(P: Problem): void {
+  const { V, pos, lines, roads, log } = P, n = V.length, h = Float64Array.from(V.map(v => v.h)), segs: { e: number; a: number; b: number }[] = []; lines.forEach((l, e) => { for (let i = 1; i < l.length; i++) if (l[i] !== l[i - 1]) segs.push({ e, a: l[i - 1], b: l[i] }); });
+  const C = 20, grid = new Map<string, number[]>(); segs.forEach((s, k) => { const [ax, az] = pos[s.a], [bx, bz] = pos[s.b]; for (let i = Math.floor(Math.min(ax, bx) / C); i <= Math.floor(Math.max(ax, bx) / C); i++) for (let j = Math.floor(Math.min(az, bz) / C); j <= Math.floor(Math.max(az, bz) / C); j++) { const q = `${i},${j}`, l = grid.get(q); if (l) l.push(k); else grid.set(q, [k]); } });
+  const near = (x: number, z: number, r: number) => { const best = new Map<number, { e: number; at: At; d: number; k: number }>(); for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const k of grid.get(`${i},${j}`) ?? []) { const s = segs[k], [ax, az] = pos[s.a], [bx, bz] = pos[s.b], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d <= r && d < (best.get(s.e)?.d ?? 1e9)) best.set(s.e, { e: s.e, at: [s.a, s.b, t], d, k }); } return [...best.values()]; };
+  const val = (a: At) => h[a[0]] * (1 - a[2]) + h[a[1]] * a[2], row = (a: At, b: number, w: number): Row => ({ i: [a[0], a[1]], c: [1 - a[2], a[2]], b, w }), diff = (u: At, l: At, b: number, w: number): Row => ({ i: [u[0], u[1], l[0], l[1]], c: [1 - u[2], u[2], l[2] - 1, -l[2]], b, w });
+  const D = (a: number, b: number) => Math.max(1, Math.hypot(pos[a][0] - pos[b][0], pos[a][1] - pos[b][1]));
+  // Smooth vertical curves along each road, and straight on through junctions.
+  const fixed: Row[] = [], bend = (a: number, b: number, c: number, k: number) => { const p = D(a, b), q = D(b, c), m = (p + q) / 2; if (a !== c) fixed.push({ i: [a, b, c], c: [1 / p, -1 / p - 1 / q, 1 / q], b: 0, w: k / m }); };
+  const ends = new Map<number, { v: number; e: number }[]>(); lines.forEach((l, e) => { for (let i = 1; i < l.length - 1; i++) bend(l[i - 1], l[i], l[i + 1], STIFF); for (const [v, u] of [[l[0], l[1]], [l[l.length - 1], l[l.length - 2]]]) { const q = ends.get(v); if (q) q.push({ v: u, e }); else ends.set(v, [{ v: u, e }]); } });
+  for (const [v, l] of ends) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = pos[l[i].v], b = pos[l[j].v], p = pos[v], c = -((a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1])) / D(l[i].v, v) / D(l[j].v, v); if (c > .7) bend(l[i].v, v, l[j].v, STIFF * c); }
+  for (const s of segs) fixed.push({ i: [s.a, s.b], c: [1, -1], b: 0, w: .02 / D(s.a, s.b) });
+  // Roads joined within a short drive of each other share one surface for as long as they overlap. So do roads of one level drawn side by side.
+  const adj: [number, number][][] = V.map(() => []); for (const s of segs) { const d = D(s.a, s.b); adj[s.a].push([s.b, d]); adj[s.b].push([s.a, d]); }
+  const reach = (v: number, m: number) => { const o = new Map([[v, 0]]), q = [v]; while (q.length) { const a = q.shift()!, d = o.get(a)!; for (const [b, l] of adj[a]) if (d + l < m && d + l < (o.get(b) ?? 1e9)) { o.set(b, d + l); q.push(b); } } return o; };
+  // A tie gives way where the survey shows two separate levels, as with a slip road climbing beside a flyover.
+  const edgeOf = new Map<string, number>(); for (const q of segs) { edgeOf.set(`${q.a},${q.b}`, q.e); edgeOf.set(`${q.b},${q.a}`, q.e); } const above = new Set<string>(); for (const c of P.over) { const u = edgeOf.get(`${c.u[0]},${c.u[1]}`), l = edgeOf.get(`${c.l[0]},${c.l[1]}`); above.add(`${u},${l}`).add(`${l},${u}`); }
+  let tied = 0; const ties: { u: At; l: At; w: number }[] = []; lines.forEach((l, e) => { for (const v of l) { let R: Map<number, number> | null = null; for (const q of near(pos[v][0], pos[v][1], 16)) { if (q.e === e || q.at[0] === v || q.at[1] === v) continue; const A = roads[e], B = roads[q.e], lap = (A.w + B.w) / 2 - q.d; if (lap < .6 || above.has(`${e},${q.e}`)) continue; R ??= reach(v, 70); const joined = R.has(q.at[0]) || R.has(q.at[1]), s = segs[q.k], i = l.indexOf(v), a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], cos = Math.abs((pos[b][0] - pos[a][0]) * (pos[s.b][0] - pos[s.a][0]) + (pos[b][1] - pos[a][1]) * (pos[s.b][1] - pos[s.a][1])) / D(a, b) / D(s.a, s.b);
+    if (!joined && !(A.st === B.st && A.lv === B.lv && A.lay === B.lay && cos > .8)) continue; ties.push({ u: [v, v, 0], l: q.at, w: 12 * Math.min(1, lap / 2.5) }); tied++; } } });
+  // Each surveyed point goes to the road it lies on.
+  const pts = P.spots.map((s, k) => ({ s, k, c: near(s.x, s.z, 14).filter(q => roads[q.e].st < 2 && q.d < roads[q.e].w / 2 + .3) })).filter(p => p.c.length), test: typeof pts = [], use = pts.filter(p => !P.hold || p.k % 5 || (test.push(p), false));
+  const pick = (p: typeof pts[0], first: boolean) => { const both = !p.s.up && p.c.some(q => roads[q.e].st === 1) && p.c.some(q => roads[q.e].st === 0); if (first && both) return null; let c = both ? p.c : p.c.filter(q => roads[q.e].st === (p.s.up ? 1 : 0)); if (!c.length) c = p.s.up ? p.c.filter(q => q.d < roads[q.e].w / 2 - .5) : []; if (first && c.length > 1 && Math.max(...c.map(q => val(q.at))) - Math.min(...c.map(q => val(q.at))) > 3) return null; return c.sort((a, b) => Math.abs(val(a.at) - p.s.h) - Math.abs(val(b.at) - p.s.h))[0] ?? null; };
+  const J = new Float64Array(n), soft = (r: number, s: number) => 1 / (1 + (r / s) ** 2);
+  const cg = (rows: Row[], its: number) => { J.fill(1e-6); const r = new Float64Array(n); for (const q of rows) { let e = q.b; for (let k = 0; k < q.i.length; k++) e -= q.c[k] * h[q.i[k]]; for (let k = 0; k < q.i.length; k++) { r[q.i[k]] += q.w * q.c[k] * e; J[q.i[k]] += q.w * q.c[k] ** 2; } } const p = new Float64Array(n), A = new Float64Array(n); let rz = 0; for (let i = 0; i < n; i++) { p[i] = r[i] / J[i]; rz += r[i] * p[i]; }
+    for (let it = 0; it < its && rz > 1e-9; it++) { A.fill(0); for (const q of rows) { let e = 0; for (let k = 0; k < q.i.length; k++) e += q.c[k] * p[q.i[k]]; e *= q.w; for (let k = 0; k < q.i.length; k++) A[q.i[k]] += q.c[k] * e; } let pa = 0; for (let i = 0; i < n; i++) pa += p[i] * A[i]; const a = rz / pa; let z = 0; for (let i = 0; i < n; i++) { h[i] += a * p[i]; r[i] -= a * A[i]; z += r[i] * r[i] / J[i]; } const b = z / rz; rz = z; for (let i = 0; i < n; i++) p[i] = r[i] / J[i] + b * p[i]; } };
+  const OUT = 24, floor = use.filter(p => !p.s.up && p.c.every(q => roads[q.e].st === 1)); let kept = 0, dropped = 0;
+  const sOf = new Int8Array(n); lines.forEach((l, e) => l.forEach(v => { sOf[v] = Math.max(sOf[v], roads[e].st === 1 ? 1 : 0); }));
+  for (let o = 0; o < OUT; o++) {
+    const rows = fixed.slice(), scale = o < 6 ? 6 : o < 12 ? 3 : 1.5; kept = dropped = 0;
+    V.forEach((v, i) => { if (v.w) rows.push({ i: [i], c: [1], b: v.d, w: v.w * (sOf[i] ? .003 : .01) * soft(h[i] - v.d, scale) }); });
+    for (const p of use) { const q = pick(p, o < 5); if (!q) continue; const r = p.s.h - val(q.at), w = p.s.up && roads[q.e].st === 0 ? (o < 5 ? 0 : soft(r, .8)) : o < 3 ? 1 : soft(r, scale); if (w < .2) dropped++; else kept++; rows.push(row(q.at, p.s.h, 25 * w * w)); }
+    for (const p of floor) for (const q of p.c) if (val(q.at) < p.s.h - .2) rows.push(row(q.at, p.s.h, 3));
+    V.forEach((v, i) => { if (v.top !== undefined && h[i] > v.top - .05) rows.push({ i: [i], c: [1], b: v.top - .1, w: 1.5 }); });
+    for (const t of ties) { const f = o < 4 ? .05 : soft(val(t.u) - val(t.l), o < 10 ? 1.2 : .6); rows.push(diff(t.u, t.l, 0, t.w * f * f)); }
+    if (o > 1) for (const c of P.over) { const g = val(c.u) - val(c.l); if (g < P.clear + .05) rows.push(diff(c.u, c.l, P.clear + .1, 6)); }
+    for (const s of segs) { const d = D(s.a, s.b), g = (h[s.b] - h[s.a]) / d; if (Math.abs(g) > P.grade * .95) rows.push({ i: [s.b, s.a], c: [1 / d, -1 / d], b: Math.sign(g) * P.grade * .93, w: 4000 }); }
+    cg(rows, o < OUT - 1 ? 250 : 900);
+  }
+  // Last, slope and headroom are enforced outright. Points held by the survey move least.
+  const firm = new Float64Array(n).fill(1); for (const p of use) { const q = pick(p, false); if (q && Math.abs(val(q.at) - p.s.h) < .5) { firm[q.at[0]] = Math.min(firm[q.at[0]], .15); firm[q.at[1]] = Math.min(firm[q.at[1]], .15); } }
+  const low = P.over.filter(c => val(c.u) - val(c.l) < P.clear - .8); for (let k = 0; k < 1500; k++) {
+    for (const s of segs) { const m = P.grade * D(s.a, s.b), d = h[s.b] - h[s.a]; if (Math.abs(d) <= m) continue; const c = (Math.abs(d) - m) * Math.sign(d), q = firm[s.a] / (firm[s.a] + firm[s.b]); h[s.a] += c * q; h[s.b] -= c * (1 - q); }
+    for (const c of low) { const g = P.clear - .8 - val(c.u) + val(c.l); if (g <= 0) continue; const f = (a: At) => Math.min(firm[a[0]], firm[a[1]]), q = f(c.u) / (f(c.u) + f(c.l)); for (const i of [c.u[0], c.u[1]]) h[i] += g * q; for (const i of [c.l[0], c.l[1]]) h[i] -= g * (1 - q); }
+  }
+  V.forEach((v, i) => { v.h = h[i]; });
+  const say = (name: string, L: typeof pts) => { for (const up of [false, true]) { const e = L.filter(p => p.s.up === up).map(p => { const q = pick(p, false); return q ? Math.abs(val(q.at) - p.s.h) : -1; }).filter(x => x >= 0).sort((a, b) => a - b); if (e.length) log(`${name}, ${up ? 'raised' : 'ground'}: ${e.length} points, typical error ${e[e.length >> 1].toFixed(2)} m, 9 in 10 within ${e[Math.floor(e.length * .9)].toFixed(2)} m, over 2 m ${e.filter(x => x > 2).length}`); } };
+  log(`height fit: ${n} points, ${tied} ties between touching roads, ${kept} surveyed heights used, ${dropped} set aside as not on the road`); say('surveyed', use); say('HELD BACK', test);
+  let steep = 0; for (const s of segs) if (Math.abs(h[s.a] - h[s.b]) / D(s.a, s.b) > P.grade + .01) steep++; const tight = P.over.filter(c => val(c.u) - val(c.l) < P.clear - .3); log(`steeper than ${P.grade * 100}%: ${steep} of ${segs.length} pieces; headroom under ${(P.clear - .3).toFixed(1)} m at ${tight.length} of ${P.over.length} crossings`);
+  if (process.env.DEBUG) {
+    const own = (a: number, b: number) => segs.find(s => (s.a === a && s.b === b) || (s.b === a && s.a === b))!.e, R = (e: number) => `e${e} ${P.name?.(e)} lv${roads[e].lv} lay${roads[e].lay} st${roads[e].st}`, at = (a: At) => `${pos[a[0]].map(Math.round)}`;
+    for (const c of tight) log(`  tight ${(val(c.u) - val(c.l)).toFixed(1)} at ${at(c.u)}: ${R(own(c.u[0], c.u[1]))} ${val(c.u).toFixed(1)} over ${R(own(c.l[0], c.l[1]))} ${val(c.l).toFixed(1)}`);
+    for (const p of use) { const q = pick(p, false); if (q && Math.abs(val(q.at) - p.s.h) > 2) log(`  off ${(val(q.at) - p.s.h).toFixed(1)} ${p.s.up ? 'raised' : 'ground'} ${p.s.h} at ${Math.round(p.s.x)},${Math.round(p.s.z)}: ${p.c.map(q => R(q.e) + ' ' + val(q.at).toFixed(1)).join(' | ')}`); }
+  }
+}

@@ -7,7 +7,7 @@ import { TILE, TERRAIN_STEP } from '../config/areas';
 import { inRing } from '../config/geo';
 
 let map: RoadMap, base = '', cover: number[][] = [], real = new Set<string>(), shapes: Record<string, Shape> = {}, atlas: Atlas = {}; const byTile = new Map<string, number[]>(), nodeTile = new Map<string, number[]>(); let stops: number[] = [];
-const HOLE = -32768, LIN = Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** 2.2));
+const HOLE = -32768, SEA = -60, LIN = Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** 2.2));
 export class Buf {
   p: number[] = []; n: number[] = []; c: number[] = []; u: number[] = []; i: number[] = [];
   v(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: number[], u = 0, v = 0) { this.p.push(x, y, z); this.n.push(nx * 127, ny * 127, nz * 127); this.c.push(LIN[c[0] | 0], LIN[c[1] | 0], LIN[c[2] | 0]); this.u.push(u, v); return this.p.length / 3 - 1; }
@@ -24,19 +24,19 @@ export function blocks(m: Mesh, x0: number, z0: number): Mesh {
   for (let k = 0; k < B * B; k++) { if (n[k] === n[k + 1]) continue; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = n[k] * 3; j < n[k + 1] * 3; j++) for (let d = 0; d < 3; d++) { const v = m.p[i[j] * 3 + d]; if (v < lo[d]) lo[d] = v; if (v > hi[d]) hi[d] = v; } s.push(n[k] * 3, (n[k + 1] - n[k]) * 3, ...lo.map((v, d) => (v + hi[d]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); }
   return { ...m, i, s: new Float32Array(s) };
 }
-const ASPHALT = [84, 86, 89], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WALL = [196, 192, 180], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
+const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WALL = [196, 192, 180], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
 
 /** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
 const STEEP = 4;
 function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number, st: number) {
-  const b = new Buf(), M = (N - 1) / st + 1, g = (i: number, j: number) => { const v = hs[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))]; return v === HOLE ? NaN : v / 20; };
+  const b = new Buf(), M = (N - 1) / st + 1, g = (i: number, j: number) => { const v = hs[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))]; return v === HOLE ? NaN : v === SEA ? 1.05 : v / 20; };
   const COL = [[186, 180, 172], [98, 128, 82], [112, 146, 96], [84, 96, 98]];
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const I = i * st, J = j * st, y = g(I, J), dx = (g(I + 1, J) - g(I - 1, J)) || 0, dz = (g(I, J + 1) - g(I, J - 1)) || 0, l = Math.hypot(dx, 2 * TERRAIN_STEP, dz);
     let k = cv[J * N + I]; if (!k && Math.hypot(dx, dz) > STEEP) k = 1; const c = COL[k], s = .95 + ((I * 7 + J * 13) % 11) / 110;
     b.v(x0 + I * TERRAIN_STEP, (isNaN(y) ? 0 : y) - (st > 1 ? .5 : 0), z0 + J * TERRAIN_STEP, -dx / l, 2 * TERRAIN_STEP / l, -dz / l, [c[0] * s, c[1] * s, c[2] * s], (x0 + I * TERRAIN_STEP) / 9, (z0 + J * TERRAIN_STEP) / 9);
   }
-  for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { let hole = false; for (let q = 0; q <= st && !hole; q++) for (let r = 0; r <= st; r++) if (hs[(j * st + q) * N + i * st + r] === HOLE) { hole = true; break; } if (hole) continue; const a = j * M + i; b.i.push(a, a + M, a + 1, a + 1, a + M, a + M + 1); }
+  for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { let hole = false, sea = true; for (let q = 0; q <= st && !hole; q++) for (let r = 0; r <= st; r++) { const v = hs[(j * st + q) * N + i * st + r]; if (v === HOLE) { hole = true; break; } if (v !== SEA) sea = false; } if (hole || sea) continue; const a = j * M + i; b.i.push(a, a + M, a + 1, a + 1, a + M, a + M + 1); }
   return b.out();
 }
 
@@ -80,7 +80,7 @@ const other = (e: number, x: number, z: number, y: number, pad: number) => map.n
 
 function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, D: StreetFile | null) {
   const s = new Buf(), m = new Buf(), w = new Buf(), inT = (x: number, z: number) => Math.floor(x / TILE) === tx && Math.floor(z / TILE) === tz, up = [0, 1, 0];
-  const ground = (x: number, z: number) => { const v = hs[Math.max(0, Math.min(N - 1, Math.round((z - tz * TILE) / TERRAIN_STEP))) * N + Math.max(0, Math.min(N - 1, Math.round((x - tx * TILE) / TERRAIN_STEP)))]; return v === HOLE ? NaN : v / 20; };
+  const ground = (x: number, z: number) => { const v = hs[Math.max(0, Math.min(N - 1, Math.round((z - tz * TILE) / TERRAIN_STEP))) * N + Math.max(0, Math.min(N - 1, Math.round((x - tx * TILE) / TERRAIN_STEP)))]; return v === HOLE ? NaN : v === SEA ? 1.1 : v / 20; };
   const at = (p: Pt, o: number, y = 0) => [p.x + p.rx * o, p.y + y, p.z + p.rz * o];
   const line = (r: Pt[], o: number, w: number, c: number[], f = 0, t = 1e9, dash = 0, gap = 0) => { // ribbon following the road between two distances
     const lerp = (S: number): Pt => { let i = 1; while (i < r.length - 1 && r[i].s < S) i++; const a = r[i - 1], b = r[i], k = Math.max(0, Math.min(1, (S - a.s) / (b.s - a.s || 1))); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, rx: a.rx + (b.rx - a.rx) * k, rz: a.rz + (b.rz - a.rz) * k, s: S }; };
@@ -99,8 +99,11 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
         for (const g of [-1, 1]) if (![[a, 0], [b, 0], [a, .5]].some(([p, t]) => { const P = p as Pt, q = t as number, X = P.x + (b.x - P.x) * q + rx * (h + .2) * g, Z = P.z + (b.z - P.z) * q + rz * (h + .2) * g; return other(e, X, Z, P.y, 0); })) { const o = h * g, w = .22 * -g; s.quad(at(a, o + w), at(a, o + w, .85), at(b, o + w, .85), at(b, o + w), [-rx * g, 0, -rz * g], DECK); s.quad(at(b, o), at(b, o, .85), at(a, o, .85), at(a, o), [rx * g, 0, rz * g], DECK); s.quad(at(a, o, .85), at(a, o + w, .85), at(b, o + w, .85), at(b, o, .85), up, DECK); }
       }
       if (E.st === 2) {
-        const H = 5.4; for (const g of [-1, 1]) if (![a, b].some(p => other(e, p.x + p.rx * (h + .3) * g, p.z + p.rz * (h + .3) * g, p.y, 0))) { s.quad(at(a, h * g), at(a, h * g, H), at(b, h * g, H), at(b, h * g), [-rx * g, 0, -rz * g], WALL); }
-        s.quad(at(a, h, H), at(a, -h, H), at(b, -h, H), at(b, h, H), [0, -1, 0], CEIL);
+        // Under the ground a closed box; where the road comes up, an open cutting with walls to just above the land beside it.
+        const H = 5.4, over = ground(mx, mz), cut = over < my + 1.5, tall = (p: Pt, g: number) => { if (!cut) return H; const q = ground(p.x + p.rx * (h + 6) * g, p.z + p.rz * (h + 6) * g); return isNaN(q) ? H : Math.max(.9, Math.min(H, q - p.y + .9)); };
+        for (const g of [-1, 1]) if (![a, b].some(p => other(e, p.x + p.rx * (h + .3) * g, p.z + p.rz * (h + .3) * g, p.y, 0))) { const u = tall(a, g), v = tall(b, g); s.quad(at(a, h * g), at(a, h * g, u), at(b, h * g, v), at(b, h * g), [-rx * g, 0, -rz * g], WALL); if (cut) { const k = (h + .35) * g; s.quad(at(a, h * g, u), at(a, k, u), at(b, k, v), at(b, h * g, v), up, WALL); s.quad(at(a, k, u), at(a, k, -.5), at(b, k, -.5), at(b, k, v), [rx * g, 0, rz * g], WALL); } }
+        if (!cut) s.quad(at(a, h, H), at(a, -h, H), at(b, -h, H), at(b, h, H), [0, -1, 0], CEIL);
+        if ([[mx, mz], [a.x, a.z], [b.x, b.z], [a.x + a.rx * (h + 3), a.z + a.rz * (h + 3)], [a.x - a.rx * (h + 3), a.z - a.rz * (h + 3)]].some(p => isNaN(ground(p[0], p[1])))) s.quad(at(a, -h - 4, H + .5), at(a, h + 4, H + .5), at(b, h + 4, H + .5), at(b, -h - 4, H + .5), up, DECK);
       }
       void mx; void my; void mz;
     }

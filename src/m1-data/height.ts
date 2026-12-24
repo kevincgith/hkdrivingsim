@@ -1,15 +1,29 @@
 /** Road surface height anywhere near a road, blended between the roads that meet there and smoothed over a 2.5 m grid. */
 import type { RoadMap } from './graph';
-const G = 2.5;
+const G = 2.5, APART = 2.2;
 export class Heights {
-  private memo = new Map<number, number>();
+  private memo = new Map<number, number>(); private two = new Map<number, boolean>();
   constructor(private map: RoadMap, private level: 0 | 1 = 0, private keep = 60000) {}
-  private raw(i: number, j: number): number {
-    const k = (i + 8192) * 32768 + j + 16384, m = this.memo.get(k); if (m !== undefined) return m; const x = i * G, z = j * G; let y = 0, w = 0;
-    for (const r of [16, 45]) { for (const h of this.map.near(x, z, r)) { if (this.map.edges[h.e].st !== this.level) continue; const q = 1 / (h.d * h.d + .6) ** 1.6; y += h.y * q; w += q; } if (w) break; }
-    const v = w ? y / w : NaN; if (this.memo.size > this.keep) this.memo.clear(); this.memo.set(k, v); return v;
+  /** The road a point lies on counts for nearly everything, so a street keeps its own height beside a higher or lower one.
+   *  With `ref`, roads on another deck than that height are left out. */
+  private mix(x: number, z: number, ref = NaN): number {
+    let y = 0, w = 0;
+    for (const r of [16, 45]) { for (const h of this.map.near(x, z, r)) { const e = this.map.edges[h.e]; if (e.st !== this.level || (!isNaN(ref) && Math.abs(h.y - ref) > APART)) continue; const o = Math.max(0, h.d - e.w / 2) + h.d * .12, q = 1 / (o * o + .25) ** 2; y += h.y * q; w += q; } if (w) break; }
+    return w ? y / w : NaN;
   }
-  at(x: number, z: number): number {
+  private raw(i: number, j: number): number {
+    const k = (i + 8192) * 32768 + j + 16384, m = this.memo.get(k); if (m !== undefined) return m;
+    const v = this.mix(i * G, j * G); if (this.memo.size > this.keep) this.memo.clear(); this.memo.set(k, v); return v;
+  }
+  /** Whether roads at clearly different heights lie close together around this 10 m cell. */
+  private split(x: number, z: number): boolean {
+    const i = Math.floor(x / 10), j = Math.floor(z / 10), k = (i + 8192) * 32768 + j + 16384, m = this.two.get(k); if (m !== undefined) return m;
+    let a = 1e9, b = -1e9; for (const h of this.map.near(i * 10 + 5, j * 10 + 5, 24)) if (this.map.edges[h.e].st === this.level) { a = Math.min(a, h.y); b = Math.max(b, h.y); }
+    const v = b - a > APART; if (this.two.size > this.keep) this.two.clear(); this.two.set(k, v); return v;
+  }
+  /** `like` is a height already known to be close, such as the car's; it picks the deck where several are stacked. */
+  at(x: number, z: number, like = NaN): number {
+    if (this.split(x, z)) { let best = 1e9, ref = NaN; for (const h of this.map.near(x, z, 16)) { const e = this.map.edges[h.e]; if (e.st !== this.level) continue; const c = Math.max(0, h.d - e.w / 2) + h.d * .12 + (isNaN(like) ? 0 : Math.abs(h.y - like) * 4); if (c < best) { best = c; ref = h.y; } } if (!isNaN(ref)) return this.mix(x, z, ref); }
     const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j; let y = 0, w = 0;
     for (const [a, b, k] of [[i, j, (1 - u) * (1 - v)], [i + 1, j, u * (1 - v)], [i, j + 1, (1 - u) * v], [i + 1, j + 1, u * v]] as const) { if (k < 1e-6) continue; const h = this.raw(a, b); if (!isNaN(h)) { y += h * k; w += k; } } return w ? y / w : NaN;
   }
