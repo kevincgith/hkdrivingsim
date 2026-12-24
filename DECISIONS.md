@@ -46,3 +46,4 @@
 44. **Bus stops.** Positions and shelters come from OpenStreetMap, moved to the nearest kerb: 2315 in the data, 1599 placed, 294 with a shelter. 250 are not beside a drawn road and 466 are within 6 m of another. Poles and shelters are generic, without operator or route.
 45. **Following camera.** Vehicles between the camera and the car are not drawn, so a bus cannot fill the screen. They still take up their place on the road.
 46. **Disabled parking on Hennessy Road** outside Hysan Place was checked: symbol 1180B appears there five times in the Transport Department drawings, so it stays.
+47. **Vehicle shapes.** Buses, minibuses, vans and trams have rounded bodies, separate windows and plain fronts with blank destination displays and number plates. Shapes are generic; no operator colours, names or routes.
