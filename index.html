@@ -2,24 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#174a96"><title>HK Driving Sim</title>
-<meta name="description" content="A study aid for learning the real roads of Hong Kong Island.">
+<meta name="theme-color" content="#10161b"><title>HK Driving Sim</title>
+<meta name="description" content="Drive the real roads of Hong Kong Island.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23174a96'/%3E%3Cpath d='M9 26 14 6h4l5 20' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M16 9v4M16 17v5' stroke='%23ffcf3f' stroke-width='2.5'/%3E%3C/svg%3E">
 </head>
 <body>
 <canvas id="world" aria-label="3D view"></canvas>
 <div id="hud" hidden>
-  <div id="plate" aria-live="polite"></div>
   <div id="exits"></div>
   <div class="glass" data-mirror="rear"></div><div class="glass" data-mirror="left"></div><div class="glass" data-mirror="right"></div>
-  <div id="prompt" role="status" hidden></div><div id="area" aria-live="polite"></div>
+  <div id="prompt" role="status" hidden></div>
   <nav id="bar"></nav>
-  <div id="dash"><div id="speed"><b>0</b><span></span></div><div id="found"></div></div>
+  <div id="dash"><div id="speed"><b>0</b><span></span></div></div>
+  <div id="where"><div id="area" aria-live="polite"></div><div id="plate" aria-live="polite"></div></div>
   <button id="mini" aria-label="Map"><canvas></canvas></button>
   <div id="touch"><div><button data-drive="left"></button><button data-drive="right"></button></div><div><button data-drive="brake"></button><button data-drive="gas"></button></div></div>
   <aside id="panel" hidden></aside>
   <div id="credit"></div>
 </div>
+<div id="veil" aria-hidden="true" hidden></div>
 <div id="screen"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

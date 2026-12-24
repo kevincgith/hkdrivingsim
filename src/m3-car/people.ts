@@ -1,36 +1,88 @@
-/** Pedestrians who stroll along the pavements, following lines set back from the real kerbs. How many there are and what they wear is made up. */
-import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import type { RoadMap } from '../m1-data/graph'; import type { Heights } from '../m1-data/height';
-const N = 190, FAR = 120, TOP = [0xf4f4f0, 0x23262b, 0x3f6ea3, 0xc9493f, 0x7d8a6a, 0xe4c65b, 0x8b5f8f, 0xb9c4cc, 0x39525f, 0xd99a7c], LEG = [0x24272d, 0x3c4a63, 0x6b5f52, 0x8c8f94, 0x1c1c1f], HAIR = 0x1d1916, SKIN = 0xd9a985;
-interface Person { l: Float32Array; i: number; t: number; d: number; v: number; x: number; y: number; z: number; h: number; step: number; size: number; on: boolean }
-const paint = (g: THREE.BufferGeometry, c: number) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const k = new THREE.Color(c), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) k.toArray(a, i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+/** Pedestrians on the pavements, following lines set back from the real kerbs. Some walk in twos and threes, some stand near a street corner. How many there are, and what they look like, is made up. */
+import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { softShadow } from '../m2-city/textures'; import type { RoadMap } from '../m1-data/graph'; import type { Heights } from '../m1-data/height';
+export type Crowd = 'off' | 'few' | 'normal' | 'many';
+const N = 190, FAR = 120, NEW = 75, MOST: Record<Crowd, [number, number]> = { off: [0, 1], few: [42, 16], normal: [100, 9], many: [N, 6] }; // the most at once, and the metres of pavement for each
+const TOP = [0xf2f1ec, 0xe4e6e8, 0x22252a, 0x2c3038, 0x3a4a63, 0x5b7186, 0x8a9399, 0x6d7564, 0xb3a68f, 0x7a3b3a, 0xc9b9a6, 0x4f6b5e, 0xa9bccb, 0xd8c4c4], LEG = [0x23262c, 0x2f3a4d, 0x3b4a60, 0x57534c, 0x75716a, 0x1b1c1f, 0x8d8573], HAIR = [0x17130f, 0x17130f, 0x1e1712, 0x2b1d14, 0x3d2a1c, 0x8d8a86], SKIN = [0xf0c8a8, 0xe6b896, 0xeccdb0, 0xdcaa84, 0xf0c8a8, 0xb98560], BAG = [0x1d2024, 0x3b3f45, 0x51443a, 0x33465c, 0x8b8f92];
+interface Person { l: Float32Array; i: number; t: number; d: number; v: number; x: number; y: number; z: number; h: number; step: number; on: boolean; seen: boolean; late: number; stand: number; side: number; turn: number; size: number; wide: number; top: THREE.Color; leg: THREE.Color; shin: THREE.Color; sleeve: THREE.Color; skin: THREE.Color; hair: THREE.Color; long: boolean; skirt: boolean; bag: THREE.Color | null; phone: boolean }
+const any = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)], lin = (l: number[]) => l.map(c => new THREE.Color(c)), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const TOPS = lin(TOP), LEGS = lin(LEG), HAIRS = lin(HAIR), SKINS = lin(SKIN), BAGS = lin(BAG);
+const paint = (g: THREE.BufferGeometry, c = 0xffffff) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const k = new THREE.Color(c), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) k.toArray(a, i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+/** A round body from rings of [radius, height], flattened front to back. */
+const turned = (r: [number, number][], n: number, deep: number) => paint(new THREE.LatheGeometry(r.map(q => new THREE.Vector2(...q)), n).scale(1, 1, deep));
+const limb = (a: number, b: number, len: number) => new THREE.CylinderGeometry(a, b, len, 7, 1, true).translate(0, -len / 2, 0), ball = (r: number, y: number) => new THREE.SphereGeometry(r, 7, 5).translate(0, y, 0);
+/** Lengths in metres for a person 1.72 m tall. */
+const HIP = .89, THIGH = .43, NECK = 1.355, UPPER = .29;
+const enum Part { body, hips, head, cap, long, skirt, bag, thigh, shin, upper, fore, hand, shade }
+function shapes(): THREE.BufferGeometry[] {
+  return [
+    turned([[.162, .89], [.157, .97], [.148, 1.05], [.165, 1.18], [.188, 1.32], [.178, 1.39], [.13, 1.435], [.05, 1.47]], 14, .62), turned([[.02, .775], [.11, .785], [.152, .84], [.15, .92], [.12, .97]], 14, .62),
+    mergeGeometries([paint(new THREE.SphereGeometry(.1, 10, 8).scale(.86, 1.18, 1).translate(0, 1.6, 0)), paint(new THREE.CylinderGeometry(.048, .055, .14, 7, 1, true).translate(0, 1.47, .008)), paint(new THREE.SphereGeometry(.018, 5, 4).translate(0, 1.585, -.1))]),
+    paint(new THREE.SphereGeometry(.104, 12, 7, 0, 6.3, 0, 1.55).scale(.93, 1.21, 1.1).rotateX(.46).translate(0, 1.612, .012)),
+    paint(new THREE.SphereGeometry(.105, 8, 7).scale(.98, 1.75, .62).translate(0, 1.53, .055)),
+    turned([[.15, .98], [.19, .84], [.225, .56]], 11, .8),
+    paint(new THREE.BoxGeometry(.27, .38, .13, 1, 1, 1).translate(0, 1.2, .18)),
+    mergeGeometries([paint(limb(.076, .058, THIGH)), paint(ball(.07, -.02))]),
+    mergeGeometries([paint(ball(.056, 0)), paint(limb(.056, .04, .4)), paint(new THREE.BoxGeometry(.085, .075, .24).translate(0, -.42, -.055), 0x4a4a4c)]),
+    mergeGeometries([paint(ball(.049, 0)), paint(limb(.049, .041, UPPER))]),
+    mergeGeometries([paint(ball(.041, 0)), paint(limb(.04, .031, .24))]), paint(new THREE.SphereGeometry(.042, 6, 5).scale(.7, 1.35, 1).translate(0, -.275, 0)),
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  ];
+}
 export class People {
-  group = new THREE.Group(); all: Person[] = []; private lines: Float32Array[] = []; private parts: THREE.InstancedMesh[]; private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private P = new THREE.Vector3(); private S = new THREE.Vector3(); private O = new THREE.Vector3(); private wait = 0; private tops = TOP.map(c => new THREE.Color(c)); private legs = LEG.map(c => new THREE.Color(c));
+  group = new THREE.Group(); all: Person[]; private lines: Float32Array[] = []; private parts: THREE.InstancedMesh[]; private n: number[]; private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private P = new THREE.Vector3(); private S = new THREE.Vector3(); private D = new THREE.Vector3(); private wait = 0; private tick = 0; private most = MOST.few; private fresh = true; private cx = 1e9; private cz = 1e9;
   constructor(private level: Heights, private map: RoadMap) {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), body = paint(new THREE.CylinderGeometry(.19, .15, .58, 7).scale(1.1, 1, .68).translate(0, 1.13, 0), 0xffffff), head = mergeGeometries([paint(new THREE.SphereGeometry(.11, 7, 5).scale(.9, 1.15, 1).translate(0, 1.58, 0), SKIN), paint(new THREE.SphereGeometry(.12, 7, 4, 0, 6.3, 0, 1.75).scale(.95, 1.1, 1.05).rotateX(.35).translate(0, 1.6, .012), HAIR), paint(new THREE.CylinderGeometry(.05, .05, .1, 5, 1, true).translate(0, 1.45, 0), SKIN)]);
-    const leg = mergeGeometries([paint(new THREE.CylinderGeometry(.085, .06, .82, 5, 1, true).translate(0, -.41, 0), 0xffffff), paint(new THREE.BoxGeometry(.09, .07, .24).translate(0, -.84, -.05), 0x555555)]), arm = mergeGeometries([paint(new THREE.CylinderGeometry(.055, .045, .3, 5, 1, true).translate(0, -.15, 0), 0xffffff), paint(new THREE.CylinderGeometry(.04, .035, .3, 5, 1, true).translate(0, -.43, 0), 0xe8d8c8)]);
-    this.parts = [[body, N], [head, N], [leg, N * 2], [arm, N * 2]].map(([g, n]) => { const o = new THREE.InstancedMesh(g as THREE.BufferGeometry, m, n as number); o.frustumCulled = false; o.count = 0; o.setColorAt(0, new THREE.Color(1, 1, 1)); this.group.add(o); return o; });
-    this.all = Array.from({ length: N }, (_, i) => ({ l: new Float32Array(), i: 1, t: 0, d: 1, v: .9 + (i % 7) * .1, x: 1e9, y: 0, z: 1e9, h: 0, step: i, size: .92 + (i % 6) * .03, on: false }));
-    const c = new THREE.Color(1, 1, 1); for (let i = 0; i < N; i++) this.parts[1].setColorAt(i, c); this.parts.forEach(o => o.instanceMatrix.setUsage(THREE.DynamicDrawUsage));
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flat = new THREE.MeshBasicMaterial({ map: softShadow(), transparent: true, opacity: .8, depthWrite: false });
+    this.parts = shapes().map((g, k) => { const two = k >= Part.thigh && k <= Part.hand, o = new THREE.InstancedMesh(g, k === Part.shade ? flat : m, two ? N * 2 : N); o.frustumCulled = false; o.count = 0; o.setColorAt(0, new THREE.Color(1, 1, 1)); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; }); this.n = this.parts.map(() => 0);
+    this.all = Array.from({ length: N }, (_, i) => this.dress({ l: new Float32Array(), i: 1, t: 0, d: 1, v: 1, x: 1e9, y: 0, z: 1e9, h: 0, step: i, on: false, seen: false, late: 0, stand: 0, side: 0, turn: 0 } as Person));
   }
+  /** A new look for everyone who arrives. */
+  private dress(p: Person) {
+    const r = Math.random, woman = r() < .5, warm = r() < .45, short = r() < .28; p.size = (woman ? .9 : .955) + r() * .1; p.wide = .9 + r() * r() * .36; p.top = any(TOPS); p.skin = any(SKINS); p.hair = any(HAIRS); p.long = woman && r() < .62; p.skirt = woman && r() < .26; p.leg = p.skirt ? any(TOPS) : any(LEGS); p.shin = p.skirt || short ? p.skin : p.leg; p.sleeve = warm ? p.top : p.skin; p.bag = r() < .3 ? any(BAGS) : null; p.phone = r() < .5; return p;
+  }
+  get live() { return this.all.reduce((s, p) => s + (p.on ? 1 : 0), 0); }
+  /** Fewer or more people, at once. Those out of sight go first, then the farthest. New ones only ever arrive far off or out of sight. */
+  density(k: Crowd) { this.most = MOST[k]; const l = this.all.filter(p => p.on).sort((a, b) => (a.seen === b.seen ? Math.hypot(b.x - this.cx, b.z - this.cz) - Math.hypot(a.x - this.cx, a.z - this.cz) : a.seen ? 1 : -1)); for (const p of l.slice(0, Math.max(0, l.length - this.most[0]))) p.on = false; }
   /** Walking lines of the squares now loaded. */
   paths(l: Float32Array[]) { this.lines = l; this.nx = 1e9; for (const p of this.all) if (p.on && !l.includes(p.l)) p.on = false; }
-  /** Stretches of pavement near the car, with their running total length, so long streets get more people than small islands. */
-  private near: { l: Float32Array; i: number; to: number }[] = []; private nx = 1e9; private nz = 1e9;
-  private gather(x: number, z: number) { this.nx = x; this.nz = z; this.near = []; let to = 0; for (const l of this.lines) { let whole = 0; for (let i = 2; i < l.length; i += 2) whole += Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]); if (whole < 40) continue; for (let i = 1; i < l.length / 2; i++) { const a = l[i * 2 - 2], b = l[i * 2 - 1], c = l[i * 2], d = l[i * 2 + 1]; if (Math.hypot((a + c) / 2 - x, (b + d) / 2 - z) > FAR) continue; const q = this.map.near((a + c) / 2, (b + d) / 2, 16)[0], e = q && this.map.edges[q.e]; if (e && ((e.sp ?? 0) >= 70 || e.rt)) continue; to += Math.hypot(c - a, d - b); this.near.push({ l, i, to }); } } }
-  private put(p: Person, x: number, z: number, first: boolean) {
-    const N = this.near, all = N[N.length - 1]?.to; if (!all) return; for (let k = 0; k < 6; k++) { const r = Math.random() * all; let lo = 0, hi = N.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (N[m].to < r) lo = m + 1; else hi = m; } const { l, i } = N[lo], t = Math.random(), a = l[i * 2 - 2] + (l[i * 2] - l[i * 2 - 2]) * t, b = l[i * 2 - 1] + (l[i * 2 + 1] - l[i * 2 - 1]) * t, D = Math.hypot(a - x, b - z); if (D > FAR || D < (first ? 8 : 75)) continue; Object.assign(p, { l, i, t, d: Math.random() < .5 ? 1 : -1, x: a, z: b, y: this.level.at(a, b), on: true }); return; } }
-  /** `see` is the camera: people behind it and far off are left out of the picture but keep walking. */
-  update(dt: number, x: number, z: number, see?: THREE.PerspectiveCamera) {
-    const D = this.O.set(0, 0, -1), C = see?.position; if (see) D.applyQuaternion(see.quaternion); const fx = D.x, fz = D.z;
-    this.wait -= dt; const look = this.wait < 0, first = this.all.every(p => !p.on); if (look) { this.wait = .25; if (Math.hypot(x - this.nx, z - this.nz) > 25) this.gather(x, z); } let n = 0; const most = Math.min(N, Math.round((this.near[this.near.length - 1]?.to ?? 0) / 6)); // one person for every 6 m at most, none beside expressways
-    for (let k = 0; k < N; k++) { const p = this.all[k];
-      if (p.on && Math.hypot(p.x - x, p.z - z) > FAR + 15) p.on = false; if (!p.on && look && k < most) this.put(p, x, z, first); if (!p.on || isNaN(p.y)) continue;
-      const l = p.l; let ax = l[p.i * 2 - 2], az = l[p.i * 2 - 1], bx = l[p.i * 2], bz = l[p.i * 2 + 1], L = Math.hypot(bx - ax, bz - az) || .01; p.t += p.d * p.v * dt / L; if (p.t > 1 || p.t < 0) { const j = p.i + p.d; if (j < 1 || j >= l.length / 2) { p.d = -p.d; p.t = Math.max(0, Math.min(1, p.t)); } else { p.i = j; p.t = p.d > 0 ? 0 : 1; ax = l[j * 2 - 2]; az = l[j * 2 - 1]; bx = l[j * 2]; bz = l[j * 2 + 1]; L = Math.hypot(bx - ax, bz - az) || .01; } }
-      const side = ((k * 37) % 11 - 5) * .08, ux = (bx - ax) / L, uz = (bz - az) / L; p.x = ax + (bx - ax) * p.t - uz * side; p.z = az + (bz - az) * p.t + ux * side; const g = this.level.at(p.x, p.z); if (!isNaN(g)) p.y = g + .13; const want = Math.atan2(ux * p.d, -uz * p.d); p.h += Math.atan2(Math.sin(want - p.h), Math.cos(want - p.h)) * Math.min(1, dt * 6); p.step += dt * p.v * 4.6;
-      if (C) { const u = p.x - C.x, w = p.z - C.z; if (u * fx + w * fz < -3 && u * u + w * w > 2500) continue; } const m = n++; this.parts[0].setColorAt(m, this.tops[k * 7 % TOP.length]); for (const e of [0, 1]) { this.parts[2].setColorAt(m * 2 + e, this.legs[k * 3 % LEG.length]); this.parts[3].setColorAt(m * 2 + e, this.tops[k * 7 % TOP.length]); }
-      const s = p.size, c = Math.cos(p.h), q = Math.sin(p.h), swing = Math.sin(p.step) * .48; this.Q.setFromEuler(this.E.set(0, -p.h, 0, 'YXZ')); this.S.setScalar(s); this.M.compose(this.P.set(p.x, p.y + Math.abs(Math.cos(p.step)) * .02, p.z), this.Q, this.S); this.parts[0].setMatrixAt(m, this.M); this.parts[1].setMatrixAt(m, this.M);
-      for (const e of [0, 1]) { const o = e ? .09 : -.09, a = e ? swing : -swing; this.Q.setFromEuler(this.E.set(a, -p.h, 0, 'YXZ')); this.parts[2].setMatrixAt(m * 2 + e, this.M.compose(this.O.set(p.x + c * o * s, p.y + .88 * s, p.z + q * o * s), this.Q, this.S)); this.Q.setFromEuler(this.E.set(-a * .8, -p.h, 0, 'YXZ')); this.parts[3].setMatrixAt(m * 2 + e, this.M.compose(this.O.set(p.x + c * o * 2.6 * s, p.y + 1.38 * s, p.z + q * o * 2.6 * s), this.Q, this.S)); }
+  /** Stretches of pavement near the car, with their running total length, so long streets get more people than small islands. `corner` marks those beside a junction. */
+  private near: { l: Float32Array; i: number; to: number; corner: boolean }[] = []; private nx = 1e9; private nz = 1e9;
+  private gather(x: number, z: number) { this.nx = x; this.nz = z; this.near = []; const M = this.map; let to = 0; for (const l of this.lines) { let whole = 0; for (let i = 2; i < l.length; i += 2) whole += Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]); if (whole < 40) continue; for (let i = 1; i < l.length / 2; i++) { const a = l[i * 2 - 2], b = l[i * 2 - 1], c = l[i * 2], d = l[i * 2 + 1]; if (Math.hypot((a + c) / 2 - x, (b + d) / 2 - z) > FAR) continue; const q = M.near((a + c) / 2, (b + d) / 2, 16)[0], e = q && M.edges[q.e]; if (e && ((e.sp ?? 0) >= 70 || e.rt)) continue; to += Math.hypot(c - a, d - b); this.near.push({ l, i, to, corner: !!e && ((q.s < 16 && M.at[e.a].length > 2) || (q.s > e.len - 16 && M.at[e.b].length > 2)) }); } } }
+  private put(p: Person, x: number, z: number, room: number) {
+    const L = this.near, all = L[L.length - 1]?.to; if (!all) return 0;
+    for (let k = 0; k < 6; k++) {
+      const r = Math.random() * all; let lo = 0, hi = L.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].to < r) lo = m + 1; else hi = m; } const { l, i, corner } = L[lo], t = Math.random(), a = l[i * 2 - 2] + (l[i * 2] - l[i * 2 - 2]) * t, b = l[i * 2 - 1] + (l[i * 2 + 1] - l[i * 2 - 1]) * t, D = Math.hypot(a - x, b - z); if (D > FAR || D < (this.fresh ? 8 : this.sees(a, b) ? NEW : 32)) continue;
+      const len = Math.hypot(l[i * 2] - l[i * 2 - 2], l[i * 2 + 1] - l[i * 2 - 1]) || 1, stand = Math.random() < (corner ? .45 : .05) ? 12 + Math.random() * 50 : 0, group = Math.random() < .3 && room > 1 ? (Math.random() < .25 && room > 2 ? 3 : 2) : 1, v = .85 + Math.random() * (group > 1 ? .3 : .65), d = Math.random() < .5 ? 1 : -1, q = stand ? this.map.near(a, b, 16)[0] : undefined, face = q ? Math.atan2(q.x - a, -(q.z - b)) : Math.random() * 6.28;
+      let n = 0; for (const o of [p, ...this.all.filter(o => !o.on && o !== p).slice(0, group - 1)]) { this.dress(o); Object.assign(o, { l, i, t: Math.max(0, Math.min(1, t + (n === 2 ? .85 : n * .12) / len)), d, v, stand, side: group > 1 ? [-.33, .33, 0][n] : (Math.random() - .5) * .7, turn: stand ? face + (group > 1 ? [.7, -.8, 0][n] : (Math.random() - .5) * .9) : 0, x: a, z: b, y: this.level.at(a, b) + .13, on: true, seen: false, late: 0, step: Math.random() * 6 }); o.h = stand ? o.turn : Math.atan2((l[i * 2] - l[i * 2 - 2]) * d, -(l[i * 2 + 1] - l[i * 2 - 1]) * d); n++; } return n;
+    } return 0;
+  }
+  /** The camera's place, its level direction and how wide it sees. */
+  private eye = { x: 0, z: 0, fx: 0, fz: -1, wide: 1 };
+  private sees(x: number, z: number, extra = 3) { const e = this.eye, u = x - e.x, w = z - e.z, a = u * e.fx + w * e.fz; return a > -extra && Math.abs(w * e.fx - u * e.fz) < Math.max(0, a) * e.wide + extra; }
+  /** People out of the picture only move along now and then. Those just behind the camera are drawn too, for the mirrors. */
+  update(dt: number, x: number, z: number, cam: THREE.PerspectiveCamera) {
+    const f = this.D.set(0, 0, -1).applyQuaternion(cam.quaternion), fl = Math.hypot(f.x, f.z) || 1; this.eye = { x: cam.position.x, z: cam.position.z, fx: f.x / fl, fz: f.z / fl, wide: Math.tan(cam.fov * Math.PI / 360) * cam.aspect }; this.tick++;
+    if (Math.hypot(x - this.cx, z - this.cz) > 40) this.fresh = true; this.cx = x; this.cz = z; this.wait -= dt; if (this.wait < 0) { this.wait = .25; if (Math.hypot(x - this.nx, z - this.nz) > 25) this.gather(x, z); let room = Math.min(this.most[0], Math.round((this.near[this.near.length - 1]?.to ?? 0) / this.most[1])) - this.live; const full = room; for (const p of this.all) { if (room <= 0) break; if (!p.on) room -= this.put(p, x, z, room); } if (this.near.length && (full <= 0 || room < full)) this.fresh = false; }
+    this.n.fill(0); for (let k = 0; k < N; k++) {
+      const p = this.all[k]; if (!p.on) continue; const D = Math.hypot(p.x - x, p.z - z); if (D > FAR + 15) { p.on = false; continue; } p.seen = this.sees(p.x, p.z); const back = !p.seen && Math.hypot(p.x - this.eye.x, p.z - this.eye.z) < 32; if (!p.seen && !back && (this.tick + k) % 10) { p.late += dt; continue; }
+      this.walk(p, dt + p.late); p.late = 0; if ((p.seen || back) && !isNaN(p.y)) this.draw(p, D < 60);
     }
-    this.parts.forEach((o, i) => { o.count = i > 1 ? n * 2 : n; for (const a of [o.instanceMatrix, o.instanceColor!]) { a.clearUpdateRanges(); a.addUpdateRange(0, o.count * a.itemSize); a.needsUpdate = true; } });
+    this.parts.forEach((o, i) => { o.count = this.n[i]; for (const a of [o.instanceMatrix, o.instanceColor!]) { a.clearUpdateRanges(); a.addUpdateRange(0, o.count * a.itemSize); a.needsUpdate = true; } });
+  }
+  private walk(p: Person, dt: number) {
+    const l = p.l; if (p.stand > 0) { p.stand -= dt; p.step += dt * .8; } const go = p.stand > 0 ? 0 : p.v; let ax = l[p.i * 2 - 2], az = l[p.i * 2 - 1], bx = l[p.i * 2], bz = l[p.i * 2 + 1], L = Math.hypot(bx - ax, bz - az) || .01; p.t += p.d * go * dt / L;
+    if (p.t > 1 || p.t < 0) { const j = p.i + p.d; if (j < 1 || j >= l.length / 2) { p.d = -p.d; p.t = Math.max(0, Math.min(1, p.t)); } else { p.i = j; p.t = p.d > 0 ? 0 : 1; ax = l[j * 2 - 2]; az = l[j * 2 - 1]; bx = l[j * 2]; bz = l[j * 2 + 1]; L = Math.hypot(bx - ax, bz - az) || .01; } }
+    const ux = (bx - ax) / L, uz = (bz - az) / L, tx = ax + (bx - ax) * p.t - uz * p.side, tz = az + (bz - az) * p.t + ux * p.side, e = Math.hypot(tx - p.x, tz - p.z) > 3 ? 1 : Math.min(1, dt * 5); p.x += (tx - p.x) * e; p.z += (tz - p.z) * e; const g = this.level.at(p.x, p.z); if (!isNaN(g)) p.y = g + .13;
+    p.h += wrap((p.stand > 0 ? p.turn : Math.atan2(ux * p.d, -uz * p.d)) - p.h) * Math.min(1, dt * 4); if (go) p.step += dt * go * 4.5 / p.size;
+  }
+  private set(k: Part, x: number, y: number, z: number, tilt: number, h: number, w: number, s: number, c: THREE.Color) { const o = this.parts[k], j = this.n[k]++; this.Q.setFromEuler(this.E.set(tilt, -h, 0, 'YXZ')); o.setMatrixAt(j, this.M.compose(this.P.set(x, y, z), this.Q, this.S.set(w, s, w))); o.setColorAt(j, c); }
+  private draw(p: Person, fine: boolean) {
+    const s = p.size, w = s * p.wide, c = Math.cos(p.h), q = Math.sin(p.h), idle = p.stand > 0, sway = idle ? Math.sin(p.step) * .012 : 0, y = p.y + (idle ? 0 : Math.abs(Math.cos(p.step)) * .025 - .012), x = p.x + c * sway, z = p.z + q * sway, lean = idle ? 0 : -.03, limbs = Math.sqrt(p.wide) * s;
+    this.set(Part.body, x, y, z, lean, p.h, w, s, p.top); this.set(Part.hips, x, y, z, 0, p.h, w, s, p.leg); this.set(Part.head, x, y, z, lean, p.h, s, s, p.skin); this.set(Part.cap, x, y, z, lean, p.h, s, s, p.hair); if (p.long) this.set(Part.long, x, y, z, lean, p.h, s, s, p.hair); if (p.skirt) this.set(Part.skirt, x, y, z, 0, p.h, w, s, p.leg); if (p.bag) this.set(Part.bag, x, y, z, lean, p.h, s, s, p.bag);
+    if (fine) { this.set(Part.shade, p.x, p.y + .03, p.z, 0, p.h, 1, 1, p.top); this.parts[Part.shade].setMatrixAt(this.n[Part.shade] - 1, this.M.compose(this.P.set(p.x, p.y + .03, p.z), this.Q, this.S.set(.75 * w, 1, .8 * w))); }
+    const pace = idle ? 0 : Math.min(1.15, p.v / 1.2);
+    for (const e of [-1, 1]) {
+      const ph = p.step + (e > 0 ? Math.PI : 0), a = Math.sin(ph) * .42 * pace, bend = idle ? 0 : (.08 + Math.max(0, Math.cos(ph)) * .85) * pace, o = e * .076 * w, hx = x + c * o, hz = z + q * o, hy = y + HIP * s; if (!p.skirt || pace) this.set(Part.thigh, hx, hy, hz, a, p.h, limbs, s, p.skirt ? p.skin : p.leg); const f = Math.sin(a) * THIGH * s; this.set(Part.shin, hx + q * f, hy - Math.cos(a) * THIGH * s, hz - c * f, a - bend, p.h, limbs, s, p.shin);
+      const up = idle && p.phone && e > 0, b = up ? .35 : idle ? .04 : -Math.sin(ph) * .4 * pace, k = up ? 1.75 : idle ? .16 : .3 + Math.max(0, -Math.sin(ph)) * .25, m = e * .184 * w, sx = x + c * m, sz = z + q * m, sy = y + NECK * s, g = Math.sin(b) * UPPER * s; this.set(Part.upper, sx, sy, sz, b, p.h, limbs, s, p.top); for (const [part, col] of [[Part.fore, p.sleeve], [Part.hand, p.skin]] as const) this.set(part, sx + q * g, sy - Math.cos(b) * UPPER * s, sz - c * g, b + k, p.h, limbs, s, col);
+    }
   }
 }
