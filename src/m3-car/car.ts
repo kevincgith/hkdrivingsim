@@ -16,7 +16,7 @@ export class Car {
   x = 0; y = 0; z = 0; h = 0; v = 0; steer = 0; pitch = 0; edge = -1; s = 0; side = 0; assist = true; touching = false; /** Roads on the planned route. Where roads overlap, these win. */ prefer: Set<number> | null = null;
   /** Sideways speed to the right, and turning speed. */ u = 0; r = 0; gear = 1; rpm = IDLE; /** Pedals after a foot's worth of delay. */ gas = 0; brake = 0; /** Share of tyre grip in use, over 1 when sliding. */ slip = 0; /** Body movement on its springs: lean to the right, nose up, and height. */ roll = 0; dive = 0; heave = 0; reversing = false;
   /** The car itself could reach about 130 km/h; this holds it lower. */ cap = CAP;
-  private last = 0; private shift = 0; private wait = 0; private rollV = 0; private diveV = 0; private heaveV = 0; private ax = 0; private ay = 0;
+  private last = 0; private shift = 0; private wait = 0; private rollV = 0; private diveV = 0; private heaveV = 0; private ax = 0; private ay = 0; /** Turn left over from a knock, in radians a second. */ private spin = 0; /** Time for which a touch counts as the same one. */ private knock = 0;
   constructor(public map: RoadMap) {}
   get fx() { return Math.sin(this.h); } get fz() { return -Math.cos(this.h); }
   get dir(): Dir { const p = this.map.pose(this.edge * 2, this.s); return this.edge * 2 + (p.fx * this.fx + p.fz * this.fz >= 0 ? 0 : 1); }
@@ -25,10 +25,11 @@ export class Car {
   place(d: Dir, s: number) { const p = this.map.lanePose(d, s); this.x = p.x; this.y = p.y; this.z = p.z; this.h = Math.atan2(p.fx, -p.fz); this.still(); this.steer = 0; this.roll = this.dive = this.heave = this.rollV = this.diveV = this.heaveV = 0; this.edge = d >> 1; this.s = d & 1 ? this.map.edges[d >> 1].len - s : s; this.pitch = Math.atan(p.slope); this.side = 0; }
   /** Back to the closest road a private car may use, facing the legal way. */
   reset(x = this.x, z = this.z, y: number | undefined = this.y) { const ok = (e: { i: number }) => this.map.open(e.i * 2) || this.map.open(e.i * 2 + 1); const n = this.map.nearest(x, z, y, ok) ?? this.map.nearest(x, z, undefined, ok); if (!n) return; const p = this.map.pose(n.e * 2, n.s), fwd = p.fx * this.fx + p.fz * this.fz >= 0; let d = n.e * 2 + (fwd ? 0 : 1); if (!this.map.open(d)) d ^= 1; const L = this.map.edges[n.e].len, s = d & 1 ? L - n.s : n.s; this.place(d, Math.max(Math.min(2, L / 2), Math.min(L - Math.min(2, L / 2), s))); }
-  private still() { this.v = this.last = this.u = this.r = this.ax = this.ay = this.gas = this.brake = 0; this.gear = 1; this.reversing = false; }
+  private still() { this.v = this.last = this.u = this.r = this.ax = this.ay = this.gas = this.brake = 0; this.gear = 1; this.reversing = false; this.spin = 0; }
   /** Moves in equal steps of at most 1/120 s, so the frame rate makes no real difference and no motion is left over between frames. */
   update(dt: number, i: Input) {
     dt = Math.min(dt, .1); if (!(dt > 0)) return; if (this.v !== this.last) { this.u = this.r = this.ax = this.ay = 0; } // Something else stopped or moved the car.
+    this.knock -= dt; if (this.spin) { this.h = wrap(this.h + this.spin * dt); this.spin = Math.abs(this.spin) < .02 ? 0 : this.spin * Math.exp(-dt * 6); }
     const n = Math.max(1, Math.ceil(dt / SUB - 1e-6)); for (let k = 0; k < n; k++) this.sub(dt / n, i); this.last = this.v;
   }
   /** Force from the engine at the road, choosing the gear on the way. */
@@ -69,6 +70,13 @@ export class Car {
   private rub(nx: number, nz: number, dt: number) {
     const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * Math.max(0, into - .5) / (s || 1)); vx *= t; vz *= t; if (into > .8) this.heaveV += Math.min(.35, into * .08); }
     const f = Math.max(0, 1 - .22 * dt), out = fx * nx + fz * nz; this.v = (vx * fx + vz * fz) * f; this.u = (vz * fx - vx * fz) * f; if (out * Math.sign(this.v || 1) > 0) { const side = Math.sign(fx * nz - fz * nx) || 1; this.r = 0; this.h = wrap(this.h - side * Math.min(Math.asin(Math.min(1, Math.abs(out))), dt * (.4 + Math.min(2.2, Math.abs(this.v) * .5))) * Math.sign(this.v || 1)); }
+  }
+  /** Knock against another vehicle that lies towards n and moves that way at `other` m/s. The speed into it goes, with a slight bounce, scraping along costs some more, and the nose is turned to slide past unless the two are square on and in line; `aside` is how far the other vehicle's middle lies to the right. Returns how hard it was in m/s. */
+  bump(nx: number, nz: number, other: number, dt: number, aside = 0) {
+    const { fx, fz } = this, out = fx * nx + fz * nz; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz - other; if (into <= 0) return 0; const back = into * (into > 1 ? 1.12 : 1); vx -= nx * back; vz -= nz * back;
+    const tx = -nz, tz = nx, along = vx * tx + vz * tz, drag = Math.min(Math.abs(along), into * .2 + .8 * dt) * Math.sign(along); vx -= tx * drag; vz -= tz * drag; const was = this.v, held = this.knock > 0; this.knock = .15; this.v = vx * fx + vz * fz; if (Math.abs(out) < .97 && Math.abs(along) > 1) this.v += (Math.sign(this.v || 1) * Math.hypot(vx, vz) - this.v) * .5; if (held && Math.abs(out) < .97) this.v = was + (this.v - was) * Math.min(1, dt * 5); /* already sliding: being pushed off along the contact each step does the rest */ this.u = vz * fx - vx * fz; const right = fx * nz - fz * nx, side = Math.abs(out) > .97 ? (Math.abs(aside) > .7 ? Math.sign(aside) : 0) : Math.sign(right);
+    const turn = dt * (.7 + Math.min(1.6, Math.abs(this.v) * .4)), way = -side * Math.sign(out); this.r = 0; this.h = wrap(this.h + way * Math.min(Math.asin(Math.min(1, Math.abs(out))), turn)); if (into > .8) this.spin = way * Math.min(2, into * .25);
+    if (into > .8) { const k = Math.min(1, into / 8); this.diveV -= out * k * .5; this.rollV += (fx * nz - fz * nx) * k * .6; this.heaveV += k * .2; } this.last = this.v; return into;
   }
   private follow(dt: number) {
     const { map } = this, hits = map.near(this.x, this.z, 16, this.y, 3); this.touching = false; let best: Hit | undefined, bc = 1e9; const cur = this.edge >= 0 ? map.edges[this.edge] : undefined;
