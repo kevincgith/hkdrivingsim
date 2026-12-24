@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TILE } from '../config/areas';
 import { estate, tenement, asphalt, fronds, palms, foliage, glass, homes, lamps, leaves, lining, offices, paving, railing, shops, soil } from './textures';
 import type { RoadMap } from '../m1-data/graph';
-import { BLOCK, Real } from './real'; import { water } from './water';
+import { BLOCK, Real } from './real'; import { water } from './water'; import { Far } from './far';
 import { get } from './store'; import type { Mesh as Raw } from './tile.worker';
 
 interface Square { group: THREE.Group; near: THREE.Object3D; far: THREE.Object3D; marks: THREE.Object3D; bld: THREE.Group; plain: THREE.Group[]; trees: THREE.Group; walk: THREE.Object3D; kit: THREE.Group; sig: Float32Array; bays: Float32Array; foot: Float32Array[]; hs: Int16Array; cx: number; cz: number; board?: { mesh: THREE.Mesh; key: string; on: boolean } }
@@ -11,12 +11,12 @@ export class City {
   group = new THREE.Group(); squares = new Map<string, Square>(); private wait = new Set<string>(); private missing = new Set<string>();
   private workers = [0, 1].map(() => new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' })); private turn = 0; private mats; private sea: THREE.Mesh; real: Real; private ready: Promise<void>;
   /** How far ahead of the camera street furniture is faded, in metres. 0 turns it off. */ clear = { value: 0 };
-  private wave = { value: 0 };
+  private wave = { value: 0 }; far: Far;
   radius = 1000; private bldOn = true; set showBuildings(v: boolean) { if (v === this.bldOn) return; this.bldOn = v; this.real.group.visible = v; for (const s of this.squares.values()) { s.bld.visible = v; this.plains(s); } } get showBuildings() { return this.bldOn; } private lx = 1e9; private lz = 1e9; private queue: string[] = [];
   constructor(private base: string, private tiles: Set<string>, private aniso: number, bc = false, private upload: (t: THREE.Texture) => void = () => {}) {
     const L = (o: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
     this.mats = { x: new THREE.MeshBasicMaterial({ vertexColors: true, map: lining(aniso), side: THREE.DoubleSide, color: new THREE.Color(1.5, 1.5, 1.5) }), t: L({ map: soil(aniso) }), b: [homes, glass, offices, shops, tenement, estate].map(f => L({ map: f(aniso) })), r: L({ side: THREE.DoubleSide, map: asphalt(aniso) }), w: L({ side: THREE.DoubleSide, map: paving(aniso) }), f: L({ map: railing(aniso), alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide }), g: L({ side: THREE.DoubleSide }), q: L({ map: this.signs(base, aniso), alphaTest: .45, alphaToCoverage: true, emissive: 0x3a3a3a, side: THREE.DoubleSide }), l: [lamps(true), lamps(false)].map(map => new THREE.MeshBasicMaterial({ map })), m: L({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }) };
-    this.sea = new THREE.Mesh(new THREE.CircleGeometry(6000, 40).rotateX(-Math.PI / 2), water(this.wave)); this.sea.position.y = 1.1; this.sea.renderOrder = -5; /* drawn first and always behind land, so underpasses below sea level stay dry */ this.blank.frustumCulled = false; this.blank.count = 0; this.group.add(this.sea, this.blank);
+    this.sea = new THREE.Mesh(new THREE.CircleGeometry(16000, 48).rotateX(-Math.PI / 2), water(this.wave)); this.sea.position.y = 1.1; this.sea.renderOrder = -5; /* drawn first and always behind land, so underpasses below sea level stay dry */ this.blank.frustumCulled = false; this.blank.count = 0; this.far = new Far(base); this.group.add(this.sea, this.blank, this.far.group);
     this.real = new Real(new URL(base, location.href).href, aniso, bc, k => { const [i, j] = k.split('_').map(v => Math.floor(Number(v) * BLOCK / TILE)), s = this.squares.get(`${i}_${j}`); if (s) this.plains(s); this.version++; }, () => ![...this.wait, ...this.queue].some(k => this.away(k) < 450), upload); this.group.add(this.real.group);
     // A faint change of tone over long roads.
     this.mats.r.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -80,15 +80,15 @@ export class City {
     group.add(bld, ...plain, trees, kit); if (d.f.i.length) split(d.f, this.mats.f, true, kit); if (d.g.i.length) split(d.g, this.mats.g, true, kit); if (d.q.i.length) mk(d.q, this.mats.q, false, kit); for (const k of [0, 1]) if (d['l' + k].i.length) mk(d['l' + k], this.mats.l[k], false, kit).userData.light = k;
     const s: Square = { group, near: split(d.t, this.mats.t), far: mk(d.t2, this.mats.t), marks: split(d.m, this.mats.m), walk: split(d.w, this.mats.w), bld, plain, trees, kit, sig: d.sig, bays: d.bays, foot: ((f: Float32Array) => { const o: Float32Array[] = []; for (let i = 0; i < f.length; i += f[i] + 1) o.push(f.subarray(i + 1, i + 1 + f[i])); return o; })(d.foot), hs: d.hs, cx: (x + .5) * TILE, cz: (z + .5) * TILE }; split(d.r, this.mats.r, true);
     if (d.x.i.length) split(d.x, this.mats.x, true); if (d.n.i.length) { const mesh = mk(d.n, this.mats.g, false, kit); mesh.visible = false; s.board = { mesh, key: d.key, on: false }; }
-    this.squares.set(d.key, s); this.plains(s); this.lights(s); this.group.add(group); this.lod(s, this.lx, this.lz); this.version++; this.share();
+    this.squares.set(d.key, s); this.far.cut(this.squares.keys()); this.plains(s); this.lights(s); this.group.add(group); this.lod(s, this.lx, this.lz); this.version++; this.share();
   }
   private lod(s: Square, x: number, z: number) { const d = Math.max(Math.abs(s.cx - x), Math.abs(s.cz - z)); s.near.visible = d < 760; s.far.visible = !s.near.visible; s.marks.visible = s.walk.visible = s.trees.visible = d < 620; s.kit.visible = d < 520; if (d < 560) this.board(s); for (const o of s.trees.children) { const m = o as THREE.InstancedMesh, c = m.boundingSphere!.center, close = Math.hypot(c.x - x, c.z - z) < 300; if (o.userData.trunk) o.visible = close; else if (!o.userData.palm) m.geometry = close ? this.leaf : this.leafFar; } s.bld.visible = this.bldOn; }
   private pump() { while (this.wait.size < 4 && this.queue.length) { const k = this.queue.shift()!; if (this.squares.has(k) || this.wait.has(k)) continue; this.wait.add(k); this.workers[this.turn++ % this.workers.length].postMessage({ key: k }); } this.blanks(); }
   update(x: number, z: number, force = false, y = this.ly) {
-    this.sea.position.x = x; this.sea.position.z = z; if (!force && Math.hypot(x - this.lx, z - this.lz) < 40) return; this.lx = x; this.lz = z; this.ly = y; this.real.update(x, z); if (Math.hypot(x - this.sx, z - this.sz) > 200) { this.sx = x; this.sz = z; this.share(); }
+    this.sea.position.x = x; this.sea.position.z = z; this.far.update(x, z); if (!force && Math.hypot(x - this.lx, z - this.lz) < 40) return; this.lx = x; this.lz = z; this.ly = y; this.real.update(x, z); if (Math.hypot(x - this.sx, z - this.sz) > 200) { this.sx = x; this.sz = z; this.share(); }
     const R = this.radius, want: [number, string][] = []; for (let i = Math.floor((x - R) / TILE); i <= Math.floor((x + R) / TILE); i++) for (let j = Math.floor((z - R) / TILE); j <= Math.floor((z + R) / TILE); j++) { const k = `${i}_${j}`, d = Math.hypot((i + .5) * TILE - x, (j + .5) * TILE - z); if (d < R + 250 && this.tiles.has(k) && !this.missing.has(k)) want.push([Math.hypot(Math.max(i * TILE - x, 0, x - (i + 1) * TILE), Math.max(j * TILE - z, 0, z - (j + 1) * TILE)) + d / 1e4, k]); }
     this.queue = want.sort((a, b) => a[0] - b[0]).map(w => w[1]).filter(k => !this.squares.has(k) && !this.wait.has(k));
-    for (const [k, s] of this.squares) { if (Math.hypot(s.cx - x, s.cz - z) > R + 700) { this.shut(s); s.group.traverse(c => { if (c instanceof THREE.InstancedMesh) c.dispose(); else if (c instanceof THREE.Mesh) c.geometry.dispose(); }); this.group.remove(s.group); this.squares.delete(k); } else this.lod(s, x, z); }
+    for (const [k, s] of this.squares) { if (Math.hypot(s.cx - x, s.cz - z) > R + 700) { this.shut(s); s.group.traverse(c => { if (c instanceof THREE.InstancedMesh) c.dispose(); else if (c instanceof THREE.Mesh) c.geometry.dispose(); }); this.group.remove(s.group); this.squares.delete(k); } else this.lod(s, x, z); } this.far.cut(this.squares.keys());
     void this.ready.then(() => this.pump());
   }
   get busy() { return this.queue.length + this.wait.size + this.real.busy; }

@@ -1,32 +1,34 @@
 /** Road heights: a smooth surface fitted through surveyed spot heights, with the terrain grid filling in between. */
 import fs from 'node:fs'; import AdmZip from 'adm-zip'; import { ORIGIN } from '../src/config/areas';
+/** The map sheets of the area being built, or every sheet on disk. */
+const zips = (dir: string, all = false) => { const f = fs.readdirSync(dir).filter(f => f.endsWith('.zip')).sort(), ix = `${dir}/sheets.json`; if (all || !fs.existsSync(ix)) return f; const want = new Set((JSON.parse(fs.readFileSync(ix, 'utf8')) as { no: string }[]).map(s => s.no + '.zip')); return f.filter(n => want.has(n)); };
 export interface Spot { x: number; z: number; h: number; up: boolean }
 /** Surveyed heights from the 1:1000 maps. `up` marks those taken on a raised structure (type SHE) rather than the ground (SHG). */
 export function readSpots(dir = 'data/raw/ib1000'): Spot[] {
   const o = new Map<string, Spot>(); if (!fs.existsSync(dir)) return [];
-  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/SpotHeight.gml')); if (!e) continue;
+  for (const f of zips(dir)) { const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/SpotHeight.gml')); if (!e) continue;
     for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const g = (k: string) => new RegExp(`<(?:\\w+:)?${k}>([^<]*)`).exec(m)?.[1] ?? '', p = /<gml:pos>([\d.]+) ([\d.]+)/.exec(m), h = parseFloat(g('HEIGHTVALUE')); if (!p || isNaN(h) || g('SPOTHEIGHTSTATUS') !== 'E') continue; o.set(g('SPOTHEIGHTID'), { x: +p[2] - ORIGIN.e, z: ORIGIN.n - +p[1], h, up: g('FEATURETYPE') === 'SHE' }); } }
   return [...o.values()];
 }
 /** Surveyed shore lines: high water, sea walls and coastal walls. */
 export function readShore(types = 'HW|SW|CW', dir = 'data/raw/ib1000'): [number, number][][] {
   const o: [number, number][][] = []; if (!fs.existsSync(dir)) return o;
-  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/CartoHydroLine.gml')); if (!e) continue;
+  for (const f of zips(dir)) { const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/CartoHydroLine.gml')); if (!e) continue;
     for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) if (types.split('|').includes(/<fme:CARTOHYDROLINETYPE>([^<]*)</.exec(m)?.[1] ?? '')) for (const g of m.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number), l: [number, number][] = []; for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); if (l.length > 1) o.push(l); } }
   return o;
 }
 /** Slopes registered with the government and drawn on the 1:1000 maps. */
 export function readSlopes(dir = 'data/raw/ib1000'): [number, number][][] {
   const o: [number, number][][] = []; if (!fs.existsSync(dir)) return o;
-  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/BMSslope.gml')); if (!e) continue;
+  for (const f of zips(dir)) { const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/BMSslope.gml')); if (!e) continue;
     for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const l: [number, number][] = [], ring = m.split('</gml:exterior>')[0]; for (const g of ring.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number); for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); } if (l.length > 2) o.push(l); } }
   return o;
 }
 /** Official building outlines with surveyed base and roof levels. Kinds: T tower, P podium, TS temporary. Open-sided shelters (OS) are left out, as a solid block would be wrong. */
 export interface Block { kind: string; base: number; roof: number; r: [number, number][][] }
-export function readBlocks(dir = 'data/raw/ib1000'): Block[] {
+export function readBlocks(all = false, dir = 'data/raw/ib1000'): Block[] {
   const o: Block[] = [], seen = new Set<string>(); if (!fs.existsSync(dir)) return o;
-  for (const f of fs.readdirSync(dir)) { if (!f.endsWith('.zip')) continue; const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/Building.gml')); if (!e) continue;
+  for (const f of zips(dir, all)) { const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/Building.gml')); if (!e) continue;
     for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const g = (k: string) => m.match(new RegExp(`<fme:${k}>([^<]*)<`))?.[1].trim() ?? '', kind = g('TYPEOFBUILDINGBLOCK'); if (kind === 'OS') continue;
       // A building can have several separate parts, and a ring can be written as several joined pieces, straight and curved.
       for (const patch of m.split('<gml:PolygonPatch').slice(1)) { const r = patch.split(/<gml:(?:exterior|interior)>/).slice(1).map(q => { const l: [number, number][] = []; for (const x of q.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = x[1].trim().split(/\s+/).map(Number); for (let i = 0; i + 2 < v.length; i += 3) { const e = v[i + 1] - ORIGIN.e, n = ORIGIN.n - v[i], w = l[l.length - 1]; if (!w || Math.hypot(w[0] - e, w[1] - n) > .01) l.push([e, n]); } } return l; }).filter(l => l.length > 3); if (!r.length) continue;
