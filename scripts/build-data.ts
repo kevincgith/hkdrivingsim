@@ -23,7 +23,7 @@ const loc = (c: number[]): P2 => [c[0] - ORIGIN.e, ORIGIN.n - c[1]];
 const lines = (g: any): P2[][] => (!g ? [] : g.type === 'LineString' ? [g.coordinates.map(loc)] : g.type === 'MultiLineString' ? g.coordinates.map((l: any) => l.map(loc)) : []);
 const len = (p: P2[]) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
 const clean = (s: any) => { const t = String(s ?? '').trim(); return !t || /^[-－–—−]?[9９]{2}$/.test(t) || t === '<Null>' ? '' : t; };
-const title = (s: string) => s.toLowerCase().replace(/(^|[\s(\/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Of|And|The)\b/g, (m, _g, i) => (i ? m.toLowerCase() : m)).replace(/\bMt\b/, 'Mt');
+const title = (s: string) => s.toLowerCase().replace(/(^|[\s(\/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Of|And|The)\b/g, (m, _g, i) => (i ? m.toLowerCase() : m)).replace(/\bO'([a-z])/g, (_, a) => `O'${a.toUpperCase()}`);
 function rdp(p: number[][], tol: number, vtol: number): number[][] {
   if (p.length < 3) return p;
   const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1;
@@ -214,6 +214,7 @@ for (let k = 0; k < ter.length; k++) { if (rd[k] < 7.5) { ter[k] = Math.min(rh[k
   const seaDeck: number[] = [];
   while (todo.length) { const next: number[] = [], done: [number, number, number][] = []; for (const k of todo) { let s = 0, n = 0, w = 0; for (const o of [1, -1, W, -W]) { const j = k + o; if (j >= 0 && j < ter.length && !q[j] && ter[j] !== HOLE) { s += ter[j]; n++; w += sea[j]; } } if (n) done.push([k, s / n, w / n]); else next.push(k); } if (!done.length) break; for (const [k, h, w] of done) { ter[k] = Math.min(h, dtm[k] || h); q[k] = 0; if (w > .6) { sea[k] = 1; seaDeck.push(k); } } todo = next; } }
 for (let k = 0; k < ter.length; k++) if (sea[k]) ter[k] = -3;
+paint(1, 6, (k, _d, h) => { if (ter[k] > h - .3) ter[k] = h - .3; });
 const roadUnder = (k: number) => fixed[k];
 paint(2, 2.5, (k, _d, h) => { if (!roadUnder(k) && ter[k] > h - 1.5 && ter[k] < h + 8.5) ter[k] = HOLE; });
 for (let k = 0; k < ter.length; k++) if (ter[k] === HOLE && fixed[k]) ter[k] = rh[k] - .18;
@@ -228,7 +229,7 @@ for (const f of osmP) { const t = tags(f), ps = poly(f.geometry); if (GREEN(t) &
   const isB = t.building && t.building !== 'no', isP = t['building:part'] && t['building:part'] !== 'no'; if (!isB && !isP) continue; if (/^(roof|bridge|canopy)$/.test(t.building ?? '') || (parseInt(t.layer ?? '0') || 0) < 0 || t.location === 'underground') continue;
   let h = num(t.height) || num(t['building:levels']) * 3.1; const e0 = !h; if (e0) { h = /^(house|detached|bungalow|villa)$/.test(t.building) ? 9 : /^(hut|shed|garage|service|kiosk|toilets|transformer_tower|ruins|construction)$/.test(t.building) ? 4 : 0; }
   const m = num(t.min_height) || num(t['building:min_level']) * 3.1; const c = /^(commercial|office|retail|hotel)$/.test(t.building ?? '') ? 1 : /^(apartments|residential|house|detached|dormitory)$/.test(t.building ?? '') ? 2 : /^(school|hospital|church|temple|government|public|civic|university)$/.test(t.building ?? '') ? 3 : 0;
-  for (const r of ps) { const mid = r[0][0]; if (!inside(...mid)) continue; (isB ? blds : parts).push({ r, h, m, est: e0, c }); } }
+  for (const r of ps) { const mid = r[0][0]; if (!inside(...mid)) continue; if (m && h && h - m < .8) continue; (isB ? blds : parts).push({ r, h, m, est: e0, c }); } }
 // Unknown heights: use the median of measured neighbours of similar size, and count them.
 const area = (r: P2[]) => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return s / 2; };
 { const g = new Grid<B>(100); for (const b of blds) if (!b.est) g.addSeg(b.r[0][0], b.r[0][0], b); for (const b of blds) if (b.est) { est++; if (b.h) continue; const a = Math.abs(area(b.r[0])), n = [...g.near(...b.r[0][0], 200)].filter(o => { const q = Math.abs(area(o.r[0])) / a; return q > .4 && q < 2.5; }).map(o => o.h).sort((p, q) => p - q); b.h = a < 40 ? 4 : n.length > 2 ? n[n.length >> 1] : a < 150 ? 9 : 14; } }
@@ -240,7 +241,8 @@ log(`buildings ${blds.length} (height estimated for ${est}), parts ${parts.lengt
 // Keep road corridors open: cut the road out of any building it passes through.
 let cut = 0; const gone = new Set<B>(), extra: B[] = [];
 const groundAt = (x: number, z: number) => { const i = Math.round(gx(x)), j = Math.round(gz(z)), v = ter[Math.max(0, Math.min(H - 1, j)) * W + Math.max(0, Math.min(W - 1, i))]; return v === HOLE ? samp(dtm, x, z) : v; };
-const baseOf = (b: B) => { let lo = 1e9, hi = -1e9; for (const q of b.r[0]) { const v = groundAt(q[0], q[1]); if (v < -2) continue; lo = Math.min(lo, v); hi = Math.max(hi, v); } if (lo > 1e8) { lo = hi = 2; } return [lo, hi]; };
+// Lowest of the terrain points around each corner, so walls always reach the ground on slopes.
+const baseOf = (b: B) => { let lo = 1e9, hi = -1e9, wet = false; for (const q of b.r[0]) for (const [dx, dz] of [[0, 0], [S, 0], [0, S], [S, S]]) { const v = groundAt((Math.floor(gx(q[0])) * S + X0) + dx, (Math.floor(gz(q[1])) * S + Z0) + dz); if (v < -2) { wet = true; continue; } lo = Math.min(lo, v); hi = Math.max(hi, v); } if (lo > 1e8) { lo = hi = 2; } return [lo, hi, wet ? 1 : 0]; };
 const segH = segs; void segH; const sg = new Grid<number>(25), ss: { e: E; a: number[]; b: number[] }[] = []; for (const e of edges) { const p = e.pts as any as number[][]; for (let i = 1; i < p.length; i++) { sg.addSeg(p[i - 1], p[i], ss.length); ss.push({ e, a: p[i - 1], b: p[i] }); } }
 for (const b of all) { const r = b.r[0], xs = r.map(q => q[0]), zs = r.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), [lo] = baseOf(b), top = lo + b.h, bot = lo + b.m;
   const quads: any[] = []; for (const j of sg.near((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 8)) { const { e, a, b: c } = ss[j]; const y = Math.min(a[2], c[2]); if (y > top + 1 || Math.max(a[2], c[2]) + 5 < bot || (e.st === 2 && Math.max(a[2], c[2]) + 5.5 < lo)) continue; const w = e.w / 2 + .6; if (Math.max(a[0], c[0]) + w < x0 || Math.min(a[0], c[0]) - w > x1 || Math.max(a[1], c[1]) + w < z0 || Math.min(a[1], c[1]) - w > z1) continue; const l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l, nx = -uz * w, nz = ux * w, A = [a[0] - ux * .5, a[1] - uz * .5], C = [c[0] + ux * .5, c[1] + uz * .5]; quads.push([[[A[0] + nx, A[1] + nz], [C[0] + nx, C[1] + nz], [C[0] - nx, C[1] - nz], [A[0] - nx, A[1] - nz]]]); }
@@ -256,7 +258,7 @@ for (let tz = T0[1]; tz < T1[1]; tz++) for (let tx = T0[0]; tx < T1[0]; tx++) {
   const k = `${tx}_${tz}`, ox = (tx - T0[0]) * TILE / S, oz = (tz - T0[1]) * TILE / S; let land = false; const hs = new Int16Array(N * N), cv = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = (oz + j) * W + ox + i, v = ter[q]; hs[j * N + i] = v === HOLE ? HOLE : Math.round(v * 20); cv[j * N + i] = sea[q] ? 3 : rd[q] < 2 ? 0 : cover[q]; if (!sea[q] && inside(X0 + (ox + i) * S, Z0 + (oz + j) * S)) land = true; }
   const bs = tb.get(k) ?? []; if (!land && !bs.length) continue;
-  const o: number[] = []; for (const b of bs) { const rs = b.r.map(r => { const q = rdp(r.map(p => [p[0], p[1]]), .25, 0) as P2[]; if (q.length > 1 && Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) < .05) q.pop(); return q; }).filter(r => r.length > 2); if (!rs.length) continue; const [lo, hi] = baseOf(b); const bot = b.m > 0 ? lo + b.m : lo - 1.5, top = Math.max(lo + b.h, hi + 2.5); o.push(Math.round(bot * 10), Math.round(top * 10), b.c | (b.est ? 8 : 0), rs.length); for (const r of rs) { o.push(r.length); for (const p of r) o.push(Math.round((p[0] - tx * TILE) * 10), Math.round((p[1] - tz * TILE) * 10)); } }
+  const o: number[] = []; for (const b of bs) { const rs = b.r.map(r => { const q = rdp(r.map(p => [p[0], p[1]]), .25, 0) as P2[]; if (q.length > 1 && Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) < .05) q.pop(); return q; }).filter(r => r.length > 2); if (!rs.length) continue; const [lo, hi, wet] = baseOf(b); const bot = b.m > 0 ? lo + b.m : wet ? Math.min(lo - 1.5, -3) : lo - 1.5, top = Math.max(lo + b.h, hi + 2.5, bot + 1); o.push(Math.round(bot * 10), Math.round(top * 10), b.c | (b.est ? 8 : 0) | (b.m > 0 ? 16 : 0), rs.length); for (const r of rs) { o.push(r.length); for (const p of r) o.push(Math.round((p[0] - tx * TILE) * 10), Math.round((p[1] - tz * TILE) * 10)); } }
   const bi = new Int16Array(o.map(v => Math.max(-32767, Math.min(32767, v)))), head = new Int32Array([N, bi.length]);
   const buf = Buffer.concat([Buffer.from(head.buffer), Buffer.from(hs.buffer), Buffer.from(bi.buffer), Buffer.from(cv.buffer)]), z = gzipSync(buf, { level: 9 }); fs.writeFileSync(`${OUT}/t/${k}.bin`, z); bytes += z.length; tiles.push(k);
 }
