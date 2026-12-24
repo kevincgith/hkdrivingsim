@@ -81,6 +81,13 @@ export function lamps(go: boolean) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** Tunnel lining, in rows from the bottom: wall panels with fine joints, rough concrete, road, and a plain row for lamps and fittings. */
+export function lining(aniso: number) {
+  return make(512, 1024, aniso, (g, r) => { const Y = (v: number) => 1024 * (1 - v); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 1024);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const k = 244 + r() * 11; g.fillStyle = `rgb(${k},${k},${k})`; g.fillRect(i * 128, Y((j + 1) * .25), 128, 256); } g.fillStyle = '#a9aca8'; for (let i = 0; i < 4; i++) g.fillRect(i * 128, Y(.5), 3, 512); g.fillRect(0, Y(.25), 512, 4); const q = g.createLinearGradient(0, Y(.14), 0, Y(0)); q.addColorStop(0, 'rgba(70,66,58,0)'); q.addColorStop(1, 'rgba(70,66,58,.34)'); g.fillStyle = q; g.fillRect(0, Y(.14), 512, 144);
+    const grain = (v0: number, v1: number, n: number, lo: number) => { g.fillStyle = '#eee'; g.fillRect(0, Y(v1), 512, (v1 - v0) * 1024); for (let i = 0; i < n; i++) { const k = lo + r() * (255 - lo); g.fillStyle = `rgba(${k},${k},${k},.5)`; g.fillRect(r() * 512, Y(v1) + r() * ((v1 - v0) * 1024 - 2), 2, 2); } }; grain(.5, .75, 9000, 190); g.fillStyle = 'rgba(120,120,120,.5)'; g.fillRect(0, Y(.75), 2, 256); grain(.75, .955, 16000, 175); });
+}
+
 /** A clump of leaves on a clear background, and the crossed cards that carry it. */
 export function leaves() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
