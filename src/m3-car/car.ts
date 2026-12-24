@@ -1,34 +1,81 @@
 import type { Dir, Hit, RoadMap } from '../m1-data/graph';
 export interface Input { gas: number; brake: number; steer: number } // steer: -1 left, 1 right
-export const CAP = 80 / 3.6, REVERSE = 15 / 3.6, BASE = 2.6;
+/** Top speed the engine pulls to, top speed in reverse, distance between the axles, and tyre radius. */
+export const CAP = 130 / 3.6, REVERSE = 15 / 3.6, BASE = 2.6, TYRE = .322;
+/** A 1.3 tonne hatchback. F and R are the distances from its centre of mass to the front and rear axles. */
+const MASS = 1300, G = 9.81, F = 1.2, R = BASE - F, SPIN = 1900, GRIP = [1.04, 1.3], STIFF = 11, SUB = 1 / 120;
+/** Gearbox: overall ratios with the final drive, first to sixth. */
+const GEARS = [13.2, 8, 5.6, 4.3, 3.5, 2.9], IDLE = 850, SHIFT = .22;
+/** Engine torque in newton metres at a given speed: rises to a flat middle and falls away near the limit. */
+const torque = (rpm: number) => 122 * Math.max(0, 1 - ((rpm - 3700) / 4300) ** 2) * (rpm > 6300 ? 0 : 1);
+/** Sideways grip against slip angle: rises steeply, peaks near 8 degrees, then fades a little. */
+const tyre = (slip: number) => Math.sin(1.45 * Math.atan(STIFF * slip));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-/** A moving point with steering. No physics engine: the car follows the road surface and stays inside road edges. */
+/** A light driving model: engine, gears, brakes, and front and rear tyres with limited grip. The car follows the road surface and stays inside road edges. */
 export class Car {
   x = 0; y = 0; z = 0; h = 0; v = 0; steer = 0; pitch = 0; edge = -1; s = 0; side = 0; assist = true; touching = false; /** Roads on the planned route. Where roads overlap, these win. */ prefer: Set<number> | null = null;
+  /** Sideways speed to the right, and turning speed. */ u = 0; r = 0; gear = 1; rpm = IDLE; /** Pedals after a foot's worth of delay. */ gas = 0; brake = 0; /** Share of tyre grip in use, over 1 when sliding. */ slip = 0; /** Body movement on its springs: lean to the right, nose up, and height. */ roll = 0; dive = 0; heave = 0; reversing = false;
+  private last = 0; private shift = 0; private wait = 0; private rollV = 0; private diveV = 0; private heaveV = 0; private ax = 0; private ay = 0;
   constructor(public map: RoadMap) {}
   get fx() { return Math.sin(this.h); } get fz() { return -Math.cos(this.h); }
   get dir(): Dir { const p = this.map.pose(this.edge * 2, this.s); return this.edge * 2 + (p.fx * this.fx + p.fz * this.fz >= 0 ? 0 : 1); }
   /** Distance travelled along the current direction. */
   get along() { return this.dir & 1 ? this.map.edges[this.edge].len - this.s : this.s; }
-  place(d: Dir, s: number) { const p = this.map.lanePose(d, s); this.x = p.x; this.y = p.y; this.z = p.z; this.h = Math.atan2(p.fx, -p.fz); this.v = 0; this.steer = 0; this.edge = d >> 1; this.s = d & 1 ? this.map.edges[d >> 1].len - s : s; this.pitch = Math.atan(p.slope); this.side = 0; }
+  place(d: Dir, s: number) { const p = this.map.lanePose(d, s); this.x = p.x; this.y = p.y; this.z = p.z; this.h = Math.atan2(p.fx, -p.fz); this.still(); this.steer = 0; this.roll = this.dive = this.heave = this.rollV = this.diveV = this.heaveV = 0; this.edge = d >> 1; this.s = d & 1 ? this.map.edges[d >> 1].len - s : s; this.pitch = Math.atan(p.slope); this.side = 0; }
   /** Back to the closest road a private car may use, facing the legal way. */
   reset(x = this.x, z = this.z, y: number | undefined = this.y) { const ok = (e: { i: number }) => this.map.open(e.i * 2) || this.map.open(e.i * 2 + 1); const n = this.map.nearest(x, z, y, ok) ?? this.map.nearest(x, z, undefined, ok); if (!n) return; const p = this.map.pose(n.e * 2, n.s), fwd = p.fx * this.fx + p.fz * this.fz >= 0; let d = n.e * 2 + (fwd ? 0 : 1); if (!this.map.open(d)) d ^= 1; const L = this.map.edges[n.e].len, s = d & 1 ? L - n.s : n.s; this.place(d, Math.max(Math.min(2, L / 2), Math.min(L - Math.min(2, L / 2), s))); }
+  private still() { this.v = this.last = this.u = this.r = this.ax = this.ay = this.gas = this.brake = 0; this.gear = 1; this.reversing = false; }
+  /** Moves in equal steps of at most 1/120 s, so the frame rate makes no real difference and no motion is left over between frames. */
   update(dt: number, i: Input) {
-    dt = Math.min(dt, .05); const { map } = this;
-    if (i.gas > 0) this.v += (this.v < 0 ? 8 : 3.6 * (1 - this.v / CAP * .6)) * i.gas * dt; if (i.brake > 0) this.v -= (this.v > .1 ? 8 : 2.2) * i.brake * dt; if (!i.gas && !i.brake) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), .9 * dt);
-    this.v = Math.max(-REVERSE, Math.min(CAP, this.v));
-    const max = .6 / (1 + Math.max(0, Math.abs(this.v) - 3) * .16), want = i.steer * max; this.steer += (want - this.steer) * Math.min(1, dt * (i.steer ? 5 : 9));
-    this.h = wrap(this.h + this.v * Math.tan(this.steer) / BASE * dt);
-    if (this.assist && !i.steer && this.edge >= 0 && Math.abs(this.v) > 1) { const d = this.dir, L = map.edges[this.edge].len, p = map.pose(d, Math.min(L, this.along + Math.max(2, this.v * .35))), a = wrap(Math.atan2(p.fx, -p.fz) - this.h); if (Math.abs(a) < .7) this.h = wrap(this.h + a * Math.min(1, dt * 2.6)); }
-    this.x += this.fx * this.v * dt; this.z += this.fz * this.v * dt; this.follow(dt);
+    dt = Math.min(dt, .1); if (!(dt > 0)) return; if (this.v !== this.last) { this.u = this.r = this.ax = this.ay = 0; } // Something else stopped or moved the car.
+    const n = Math.max(1, Math.ceil(dt / SUB - 1e-6)); for (let k = 0; k < n; k++) this.sub(dt / n, i); this.last = this.v;
+  }
+  /** Force from the engine at the road, choosing the gear on the way. */
+  private engine(dt: number) {
+    const v = Math.abs(this.v), at = (g: number) => v / TYRE * GEARS[g - 1] * 9.549; this.shift = Math.max(0, this.shift - dt);
+    if (!this.shift) { const up = 3000 + 2700 * this.gas, down = 1300 + 1500 * this.gas; if (this.gear < 6 && at(this.gear) > up && at(this.gear + 1) > down + 150) { this.gear++; this.shift = SHIFT; } else if (this.gear > 1 && at(this.gear) < down && at(this.gear - 1) < up - 300) { this.gear--; this.shift = SHIFT / 2; } }
+    const want = Math.max(IDLE + this.gas * 1300 * Math.max(0, 1 - v / 5), at(this.gear)); this.rpm += (want - this.rpm) * (1 - Math.exp(-dt * 14)); const cut = this.shift ? .25 : 1, g = GEARS[this.gear - 1];
+    return this.gas * torque(want) * g * .9 / TYRE * cut * Math.max(0, Math.min(1, (CAP + .3 - v) / .6)) - (1 - this.gas) * Math.min(1, v / 3) * (12 + want * .006) * g / TYRE * .75;
+  }
+  private sub(dt: number, i: Input) {
+    const v = this.v, a = Math.abs(v), back = v < -.3, ease = (now: number, want: number, up: number, down: number) => now + Math.max(-down * dt, Math.min(up * dt, want - now));
+    // The down key brakes, and after a moment at rest it reverses. The up key does the opposite when rolling back.
+    if (a < .05) this.wait += dt; else if (!this.reversing) this.wait = 0; if (i.gas > 0 && v > -.3) this.reversing = false; else if (i.brake > 0 && !(i.gas > 0) && a < .05 && this.wait > .15) this.reversing = true; else if (!(i.brake > 0) && a < .05) this.reversing = false;
+    const go = this.reversing ? 0 : back ? 0 : i.gas, stop = this.reversing ? i.gas : back ? Math.max(i.gas, i.brake) : i.brake; this.gas = ease(this.gas, go, 6, 9); this.brake = ease(this.brake, stop, 6, 10);
+    const hill = -G * Math.sin(this.pitch), drive = this.reversing ? -(i.brake > 0 ? 2.6 * i.brake * Math.max(0, 1 + v / REVERSE) + hill : 0) - (i.brake > 0 ? 0 : v * 1.2) : this.engine(dt) / MASS, drag = (.5 * 1.2 * 1.25 * v * a) / MASS + Math.min(1, a) * Math.sign(v) * .12, bite = 7 * this.brake;
+    if (this.reversing) this.rpm += (IDLE + a * 520 - this.rpm) * Math.min(1, dt * 8);
+    let nv = v + (drive + hill - drag + this.u * this.r) * dt; const b = bite * dt; nv = Math.abs(nv) <= b ? 0 : nv - Math.sign(nv) * b;
+    // Pulling away uphill, the brakes let go only once the engine can carry the car.
+    if (go && v <= 0 && v > -.3 && nv < v) nv = 0;
+    // At rest, or as good as, without a pedal: the brakes hold the car, on any hill.
+    if (a < .35 && !go && !this.reversing) nv = Math.abs(nv) < .02 || Math.sign(nv) !== Math.sign(v) ? 0 : nv - nv * Math.min(1, dt * 12) - Math.sign(nv) * Math.min(Math.abs(nv), .4 * dt);
+    if (!v && !nv) this.u = this.r = 0; const most = Math.min(.6, BASE * 10.4 / Math.max(1, v * v) + .025);
+    let want = i.steer * most, auto = false; if (this.assist && !i.steer && this.edge >= 0 && a > 1) { const { map } = this, d = this.dir, L = map.edges[this.edge].len, p = map.pose(d, Math.min(L, this.along + Math.max(2, v * .35))), q = wrap(Math.atan2(p.fx, -p.fz) - this.h); if (Math.abs(q) < .7) { auto = true; want = Math.max(-most, Math.min(most, Math.atan(BASE * q * 2.8 / v) + (v > 0 ? this.r * v * .0035 : 0))); } }
+    // Hands turn the wheel at a limited rate. Let go, and it centres itself.
+    const home = Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0, rate = (auto ? 1.6 : home ? 2.6 : 1.5) * (1 - .45 * Math.min(1, a / 30)); this.steer = ease(this.steer, this.steer + (want - this.steer) * Math.min(1, dt * 14), rate, rate);
+    // Tyres. Below walking pace slip angles mean little, so the car simply rolls along its wheels; between 2 and 5 m/s the two are blended.
+    const roll = v * Math.tan(this.steer) / BASE, k = Math.max(0, Math.min(1, (v - 2) / 3)); let u = roll * R, r = roll, ay = v * roll; this.slip = 0;
+    if (k > 0) {
+      const long = this.ax * .6, wf = MASS * (G * R - long * .5) / BASE, wr = MASS * (G * F + long * .5) / BASE, sf = Math.atan2(this.u + F * this.r, v) - this.steer, sr = Math.atan2(this.u - R * this.r, v), used = Math.min(.8, Math.abs(long) / G), left = Math.sqrt(1 - used * used), ff = -GRIP[0] * wf * left * tyre(sf), fr = -GRIP[1] * wr * left * tyre(sr);
+      this.slip = Math.max(Math.abs(sf), Math.abs(sr)) / .14 * k; const du = this.u + ((ff * Math.cos(this.steer) + fr) / MASS - v * this.r) * dt, dr = this.r + (F * ff * Math.cos(this.steer) - R * fr) / SPIN * dt; nv -= Math.abs(ff * Math.sin(this.steer)) / MASS * dt * k; u += (du - u) * k; r += (dr - r) * k; ay = (ff + fr) / MASS * k + ay * (1 - k);
+    }
+    this.u = u; this.r = r; this.v = nv; const move = (v + nv) / 2, turn = r * dt, h = this.h + turn / 2; this.x += (Math.sin(h) * move + Math.cos(h) * u) * dt; this.z += (-Math.cos(h) * move + Math.sin(h) * u) * dt; this.h = wrap(this.h + turn); this.follow(dt);
+    // The body leans and dips on its springs. Only what is drawn uses this.
+    const e = 1 - Math.exp(-dt * 12), ax = (nv - v) / dt; this.ax += (Math.max(-10, Math.min(6, ax)) - this.ax) * e; this.ay += (Math.max(-11, Math.min(11, ay)) - this.ay) * e; const spring = (x: number, w: number, to: number, f: number, c: number) => w + ((to - x) * f * f - 2 * c * f * w) * dt;
+    this.rollV = spring(this.roll, this.rollV, -this.ay * .0062, 11, .42); this.roll += this.rollV * dt; this.diveV = spring(this.dive, this.diveV, this.ax * .0042, 10, .38); this.dive += this.diveV * dt; this.heaveV = spring(this.heave, this.heaveV, 0, 12, .35); this.heave = Math.max(-.06, Math.min(.06, this.heave + this.heaveV * dt));
   }
   private follow(dt: number) {
     const { map } = this, hits = map.near(this.x, this.z, 16, this.y, 3); this.touching = false; let best: Hit | undefined, bc = 1e9; const cur = this.edge >= 0 ? map.edges[this.edge] : undefined;
     const cost = (h: Hit) => { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), al = Math.abs(p.fx * this.fx + p.fz * this.fz), joined = !cur || cur.i === e.i || e.a === cur.a || e.b === cur.b || e.a === cur.b || e.b === cur.a; return Math.max(0, h.d - e.w / 2) * 3 + h.d * .5 + (1 - al) * 7 + (cur?.i === e.i ? -.8 : 0) + (joined ? 0 : 6) - (this.prefer?.has(e.i) ? 5 : 0); };
     const inside = hits.filter(h => h.d <= map.edges[h.e].w / 2 + .1); for (const h of inside.length ? inside : hits) { const c = cost(h); if (c < bc) { bc = c; best = h; } }
-    if (!best) { this.v = 0; return; }
-    if (!inside.length) { const lim = map.edges[best.e].w / 2, k = lim / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true; this.v *= Math.max(0, 1 - 1.2 * dt); }
+    if (!best) { this.still(); return; }
+    if (!inside.length) {
+      const lim = map.edges[best.e].w / 2, k = lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true;
+      // The speed into the kerb is lost, rubbing costs a share of it more, and the nose is turned along the kerb so that the car slides on.
+      const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * into / (s || 1)); vx *= t; vz *= t; if (into > .8) this.heaveV += Math.min(.35, into * .08); }
+      const f = Math.max(0, 1 - 1.2 * dt), out = fx * nx + fz * nz; this.v = (vx * fx + vz * fz) * f; this.u = (vz * fx - vx * fz) * f; if (out * Math.sign(this.v || 1) > 0) { const side = Math.sign(fx * nz - fz * nx) || 1; this.r = 0; this.h = wrap(this.h - side * Math.min(Math.asin(Math.min(1, Math.abs(out))), dt * (.4 + Math.min(2.2, Math.abs(this.v) * .5))) * Math.sign(this.v || 1)); }
+    }
     this.edge = best.e; this.s = best.s; const p = map.pose(best.e * 2, best.s), g = p.fx * this.fx + p.fz * this.fz >= 0 ? 1 : -1; this.side = best.d * best.side * g;
-    this.y += (best.y - this.y) * Math.min(1, dt * 14); this.pitch += (Math.atan(p.slope * (p.fx * this.fx + p.fz * this.fz)) - this.pitch) * Math.min(1, dt * 7);
+    const slope = p.slope * (p.fx * this.fx + p.fz * this.fz), was = this.pitch; this.y += slope * this.v * dt; this.y += (best.y - this.y) * (1 - Math.exp(-dt * 14)); this.pitch += (Math.atan(slope) - this.pitch) * (1 - Math.exp(-dt * 7)); this.heaveV -= (this.pitch - was) * Math.abs(this.v) * .12;
   }
 }
