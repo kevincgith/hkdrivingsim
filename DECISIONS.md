@@ -20,3 +20,6 @@
 18. **Lands Department 3D tiles** are untested for lack of a key. An early request without a key was answered, but the brief said to use OpenStreetMap without one, so that is what the app does.
 19. **Inspiration site.** Its disclaimer was not accepted, so only its first screens were seen.
 20. **Preview site.** The brief said never to deploy. The owner later asked in chat for progress to be pushed to the site. The build goes to the `preview` branch, and GitHub Pages was switched from `main` to that branch. `main` has not been touched. To undo: repository Settings, Pages, choose `main`.
+21. **Open world.** At the owner's request the app opens straight in the city in the chase view. The routes, tricky spots and quiz are in the menu. The warning banner and speed limit badge were removed. Banned exits stay, because they show where a car can go. The rules behind the warnings are still in `src/m4-guide/guide.ts` with their tests.
+22. **Street look.** Building fronts, shopfronts, pavements, kerbs, plant rooms and tree positions are generic and drawn in code. They are not surveyed. Shop signs are left blank so that nothing false is shown.
+23. **Street View** is a plain link to Google Maps at the car's place and heading. Google's images are not copied into the app.

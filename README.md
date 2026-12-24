@@ -36,6 +36,7 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 | Forward, brake and reverse | Up and Down, or W and S | Arrow buttons on the right |
 | Steer | Left and Right, or A and D | Arrow buttons on the left |
 | Change view | V | View |
+| Real photo of this spot | | Photo |
 | Reset to nearest road | R | Reset |
 | Map | M | Map |
 
@@ -45,6 +46,7 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 - **From the Lands Department:** ground heights.
 - **From OpenStreetMap:** building outlines, lane counts, and some missing road names.
 - **Worked out by this project:** exact road heights, road widths, and more than half of the building heights.
+- **Generic, not real:** building fronts, shopfronts, pavements, kerbs and where each tree stands. Use the Photo button to see the real place in Google Street View.
 - **Not included:** traffic lights, overhead signs, real lane arrows, other traffic and temporary changes.
 
 ## Adding Kowloon
