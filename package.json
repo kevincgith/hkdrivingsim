@@ -27,6 +27,7 @@
     "data:fetch": "tsx scripts/fetch-data.ts",
     "data:build": "tsx scripts/build-data.ts",
     "basemap:fetch": "tsx scripts/fetch-basemap.ts",
+    "trees:fetch": "tsx scripts/fetch-trees.ts",
     "trams:build": "tsx scripts/build-trams.ts",
     "stops:build": "tsx scripts/build-stops.ts",
     "streets:build": "tsx scripts/build-streets.ts",

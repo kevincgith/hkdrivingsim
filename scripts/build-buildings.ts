@@ -65,6 +65,13 @@ if (!child) {
   fs.writeFileSync(`${OUT}/pillars.json`, JSON.stringify([...pillars.values()].flat()));
   fs.writeFileSync(`${OUT}/index.json`, JSON.stringify({ unit: UNIT, block: BLOCK, cover, tiles: got })); const size = fs.readdirSync(OUT).reduce((s, f) => s + fs.statSync(`${OUT}/${f}`).size, 0); console.log(`${count} buildings and footbridges (${flyovers} flyovers left out), ${Object.keys(got).length} squares, ${Object.values(got).reduce((a, b) => a + b, 0)} picture sheets, triangles ${was} to ${now}, ${(size / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`, JSON.stringify(got)); process.exit(bad ? 1 : 0);
 }
+/** Some source photos hold large areas of pure black where nothing was recorded, mostly on dark glass. Those take a plain glass colour. Small dark spots, such as shop interiors, stay as they are. */
+function blank(raw: Buffer, M: number, N: number) {
+  const C = 16, W = Math.ceil(M / C), H = Math.ceil(N / C), dark = (o: number) => raw[o] < 7 && raw[o + 1] < 7 && raw[o + 2] < 7, full = new Uint8Array(W * H), fill = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let n = 0, t = 0; for (let y = j * C; y < Math.min(N, j * C + C); y += 2) for (let x = i * C; x < Math.min(M, i * C + C); x += 2) { t++; if (dark((y * M + x) * 3)) n++; } full[j * W + i] = n > t * .97 ? 1 : 0; }
+  for (let k = 0; k < full.length; k++) if (full[k] === 1) { const q = [k], got = [k]; full[k] = 2; while (q.length) { const c = q.pop()!, x = c % W; for (const n of [x ? c - 1 : -1, x < W - 1 ? c + 1 : -1, c - W, c + W]) if (n >= 0 && n < full.length && full[n] === 1) { full[n] = 2; q.push(n); got.push(n); } } if (got.length < 24) continue; for (const c of got) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const x = c % W + a, y = Math.floor(c / W) + b; if (x >= 0 && x < W && y >= 0 && y < H) fill[y * W + x] = 1; } }
+  for (let y = 0; y < N; y++) for (let x = 0; x < M; x++) if (fill[Math.floor(y / C) * W + Math.floor(x / C)]) { const o = (y * M + x) * 3; if (dark(o)) { raw[o] = 66; raw[o + 1] = 76; raw[o + 2] = 84; } }
+}
 const tiles: Record<string, number> = {}; 
 /** Removes corners that change the shape by less than a few centimetres, and pieces too small to notice. Edges may move by the same few centimetres. */
 const MS = MS_ as { ready: Promise<void>; simplify(i: Uint32Array, p: Float32Array, stride: number, target: number, error: number, flags: string[]): [Uint32Array, number] }; await MS.ready; let before = 0, after = 0;
@@ -83,6 +90,7 @@ for (const [key, all] of squares) {
   for (const [img, l] of jobs) {
     if (!img) { for (const q of l) { const c = (q.col ?? [.7, .7, .68]).map((v: number) => Math.round(255 * v ** (1 / 2.2))); q.w = q.h = 2; pic.set(q, Buffer.from([...c, ...c, ...c, ...c])); } continue; }
     const [M, N] = sizes.get(img)!, raw = await sharp(img).removeAlpha().raw().toBuffer();
+    blank(raw, M, N);
     for (let n = 0; n < l.length; n += 64) await Promise.all(l.slice(n, n + 64).map(async q => {
       const L = Math.min(M - 1, Math.floor(q.box[0] * M)), T = Math.min(N - 1, Math.floor(q.box[1] * N)), R = Math.max(L + 1, Math.ceil(q.box[2] * M)), B = Math.max(T + 1, Math.ceil(q.box[3] * N)), w = R - L, h = B - T; q.box = [L / M, T / N, R / M, B / N]; const c = Buffer.allocUnsafe(w * h * 3); for (let j = 0; j < h; j++) raw.copy(c, j * w * 3, ((T + j) * M + L) * 3, ((T + j) * M + R) * 3);
       let d = w === q.w && h === q.h ? c : await fit(c, w, h, q.w, q.h); // Many source photos are soft: halve the piece while that loses next to nothing.

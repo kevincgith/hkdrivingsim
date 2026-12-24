@@ -84,9 +84,9 @@ export function solve(P: Problem): void {
   }
   // Last, slope and headroom are enforced outright. Points held by the survey move least.
   const firm = new Float64Array(n).fill(1); for (const p of use) { const q = pick(p, false); if (q && Math.abs(val(q.at) - p.s.h) < .5) { firm[q.at[0]] = Math.min(firm[q.at[0]], .15); firm[q.at[1]] = Math.min(firm[q.at[1]], .15); } }
-  const low = P.over.filter(c => val(c.u) - val(c.l) < P.clear - .8); for (let k = 0; k < 1500; k++) {
+  for (let k = 0; k < 3000; k++) {
     for (const s of segs) { const m = P.grade * D(s.a, s.b), d = h[s.b] - h[s.a]; if (Math.abs(d) <= m) continue; const c = (Math.abs(d) - m) * Math.sign(d), q = firm[s.a] / (firm[s.a] + firm[s.b]); h[s.a] += c * q; h[s.b] -= c * (1 - q); }
-    for (const c of low) { const g = P.clear - .8 - val(c.u) + val(c.l); if (g <= 0) continue; const f = (a: At) => Math.min(firm[a[0]], firm[a[1]]), q = f(c.u) / (f(c.u) + f(c.l)); for (const i of [c.u[0], c.u[1]]) h[i] += g * q; for (const i of [c.l[0], c.l[1]]) h[i] -= g * (1 - q); }
+    for (const c of P.over) { const g = P.clear - .3 - val(c.u) + val(c.l); if (g <= 0) continue; const f = (a: At) => Math.min(firm[a[0]], firm[a[1]]), q = f(c.u) / (f(c.u) + f(c.l)); for (const i of [c.u[0], c.u[1]]) h[i] += g * q; for (const i of [c.l[0], c.l[1]]) h[i] -= g * (1 - q); }
   }
   V.forEach((v, i) => { v.h = h[i]; });
   const say = (name: string, L: typeof pts) => { for (const up of [false, true]) { const e = L.filter(p => p.s.up === up).map(p => { const q = pick(p, false); return q ? Math.abs(val(q.at) - p.s.h) : -1; }).filter(x => x >= 0).sort((a, b) => a - b); if (e.length) log(`${name}, ${up ? 'raised' : 'ground'}: ${e.length} points, typical error ${e[e.length >> 1].toFixed(2)} m, 9 in 10 within ${e[Math.floor(e.length * .9)].toFixed(2)} m, over 2 m ${e.filter(x => x > 2).length}`); } };

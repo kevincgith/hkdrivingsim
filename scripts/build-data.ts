@@ -203,7 +203,7 @@ type Cross = { u: [number, number, number]; l: [number, number, number] }; const
 // Roads that split from one junction cannot be 5 m apart straight away, so crossings close to a shared junction are left out.
 const vEdge = new Map<number, number>(); ev.forEach((L, e) => L.forEach(q => { if (q.v >= nodes.length) vEdge.set(q.v, e); }));
 const nearShared = (c: Cross) => { const reach = (s: number[]) => { const seen = new Map<number, number>(s.map(v => [v, 0])), q = [...s]; while (q.length) { const v = q.shift()!, d = seen.get(v)!; for (let j = 0; j < V[v].nb.length; j++) { const n = V[v].nb[j], nd = d + 1 / V[v].nl[j]; if (nd < 36 && nd < (seen.get(n) ?? 1e9)) { seen.set(n, nd); q.push(n); } } } return seen; }; const A = reach(c.u.slice(0, 2)), B = reach(c.l.slice(0, 2)); for (const v of A.keys()) if (B.has(v)) return true; return false; };
-const hard = crosses.filter(c => !nearShared(c)), CLEAR = 5.4, GRADE = .2;
+const hard = crosses.filter(c => !nearShared(c)), CLEAR = +(process.env.CLEAR ?? 6.1), GRADE = .2;
 const vpos: P2[] = []; ev.forEach(L => L.forEach(q => { vpos[q.v] = q.p; })); nodes.forEach((p, i) => { vpos[i] ??= p; });
 // Tunnels keep their roof, 5.4 m above the road, under the ground. Near each mouth the slope limit wins and the road comes up in an open cutting.
 { const deep = new Set<number>(), open = new Set<number>(); edges.forEach((e, k) => { for (const q of ev[k]) (e.st === 2 ? deep : open).add(q.v); }); for (const v of deep) if (!open.has(v)) V[v].top = samp(dtm, ...vpos[v]) - 6.6; }
@@ -272,6 +272,11 @@ for (const b of all) { const r = b.r[0], xs = r.map(q => q[0]), zs = r.map(q => 
   if (!quads.length) continue; try { const out = pc.difference(b.r as any, ...quads); const sum = out.reduce((s, p) => s + Math.abs(area(p[0] as any)), 0); if (Math.abs(sum - Math.abs(area(r))) < .5) continue; cut++; gone.add(b); for (const p of out) if (Math.abs(area(p[0] as any)) > 12) extra.push({ ...b, r: p as any }); } catch { gone.add(b); } }
 all = all.filter(b => !gone.has(b)).concat(extra);
 log(`buildings trimmed for roads ${cut}`);
+
+// Unmapped open ground on the hills is nearly always planted or wild, not paved. Ground above 20 m with few buildings around and none beside it becomes grass.
+{ const real = cover.slice(); cover.fill(0); for (const b of all) raster([b.r], 9); const on = cover.slice(); cover.set(real); const sum = new Float64Array((W + 1) * (H + 1)); for (let j = 0; j < H; j++) { let r = 0; for (let i = 0; i < W; i++) { r += on[j * W + i] ? 1 : 0; sum[(j + 1) * (W + 1) + i + 1] = sum[j * (W + 1) + i + 1] + r; } }
+  const part = (i: number, j: number, n: number) => { const a = Math.max(0, i - n), b = Math.min(W, i + n + 1), c = Math.max(0, j - n), d = Math.min(H, j + n + 1); return (sum[d * (W + 1) + b] - sum[c * (W + 1) + b] - sum[d * (W + 1) + a] + sum[c * (W + 1) + a]) / ((b - a) * (d - c)); };
+  let n = 0; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (cover[k] || sea[k] || ter[k] === HOLE || ter[k] < 20 || part(i, j, 1) > 0 || part(i, j, 10) > .12) continue; cover[k] = 6; n++; } log(`open hill ground turned from paving to grass ${(n * S * S / 1e6).toFixed(2)} km2`); }
 
 // ---------------------------------------------------------------- 8. write
 const OUT = 'public/data'; fs.rmSync(`${OUT}/t`, { recursive: true, force: true }); /* streets and buildings live beside it and stay */ fs.mkdirSync(`${OUT}/t`, { recursive: true });

@@ -71,5 +71,17 @@ export function foliage(far = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
 }
 
+/** One feathered palm leaf, stalk at the bottom. */
+export function fronds() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d')!; g.lineCap = 'round';
+  for (let i = 0; i < 46; i++) { const y = 236 - i * 4.8, w = 50 * Math.sin(Math.PI * Math.min(1, .18 + i / 50)) + 5; for (const s of [-1, 1]) { g.strokeStyle = `hsl(${88 + (i * 7) % 14},38%,${26 + (i * 5) % 13}%)`; g.lineWidth = 5; g.beginPath(); g.moveTo(64, y); g.quadraticCurveTo(64 + s * w * .6, y - 12, 64 + s * w, y + 4); g.stroke(); } }
+  g.strokeStyle = 'hsl(78,34%,40%)'; g.lineWidth = 4; g.beginPath(); g.moveTo(64, 254); g.lineTo(64, 14); g.stroke(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/** A palm: arching leaves around the top of a slim stem, 8 m high and 4.6 m wide before scaling. */
+export function palms() {
+  const p: number[] = [], u: number[] = [], n: number[] = [], i: number[] = []; for (let k = 0; k < 13; k++) { const a = k * 2.4, up = k % 3, R = 2.3 * (up === 2 ? .75 : 1), rise = [.1, .7, 1.2][up], fall = [1.5, .8, .1][up], c = Math.cos(a), s = Math.sin(a), b = p.length / 3; for (let j = 0; j <= 3; j++) { const t = j / 3, r = R * t, y = 6.8 + rise * Math.sin(t * 2.2) - fall * t * t; for (const w of [-.48, .48]) { p.push(c * r - s * w, y, s * r + c * w); u.push(w > 0 ? 1 : 0, t); n.push(c * .35, .94, s * .35); } if (j) { const q = b + j * 2; i.push(q - 2, q - 1, q + 1, q - 2, q + 1, q); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return [g, new THREE.CylinderGeometry(.11, .19, 7.1, 6, 1, true).translate(0, 3.3, 0)];
+}
+
 /** The blurred dark patch under a vehicle. */
 export function softShadow() { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d')!, d = g.createImageData(64, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const e = (v: number, n: number) => Math.min(1, Math.min(v, n - 1 - v) / 13), a = e(x, 64) * e(y, 128); d.data[(y * 64 + x) * 4 + 3] = 150 * a * a * (3 - 2 * a); } g.putImageData(d, 0, 0); return new THREE.CanvasTexture(c); }
