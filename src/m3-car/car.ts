@@ -3,7 +3,7 @@ export interface Input { gas: number; brake: number; steer: number } // steer: -
 /** Top speed the engine pulls to, top speed in reverse, distance between the axles, and tyre radius. */
 export const CAP = 130 / 3.6, REVERSE = 15 / 3.6, BASE = 2.6, TYRE = .322;
 /** A 1.3 tonne hatchback. F and R are the distances from its centre of mass to the front and rear axles. */
-const MASS = 1300, G = 9.81, F = 1.2, R = BASE - F, SPIN = 1900, GRIP = [1.04, 1.3], STIFF = 11, SUB = 1 / 120;
+const MASS = 1300, G = 9.81, F = 1.2, R = BASE - F, SPIN = 1900, GRIP = [1.04, 1.3], STIFF = 11, SUB = 1 / 120, HALF = .9;
 /** Gearbox: overall ratios with the final drive, first to sixth. */
 const GEARS = [13.2, 8, 5.6, 4.3, 3.5, 2.9], IDLE = 850, SHIFT = .22;
 /** Engine torque in newton metres at a given speed: rises to a flat middle and falls away near the limit. */
@@ -64,16 +64,21 @@ export class Car {
     const e = 1 - Math.exp(-dt * 12), ax = (nv - v) / dt; this.ax += (Math.max(-10, Math.min(6, ax)) - this.ax) * e; this.ay += (Math.max(-11, Math.min(11, ay)) - this.ay) * e; const spring = (x: number, w: number, to: number, f: number, c: number) => w + ((to - x) * f * f - 2 * c * f * w) * dt;
     this.rollV = spring(this.roll, this.rollV, -this.ay * .0062, 11, .42); this.roll += this.rollV * dt; this.diveV = spring(this.dive, this.diveV, this.ax * .0042, 10, .38); this.dive += this.diveV * dt; this.heaveV = spring(this.heave, this.heaveV, 0, 12, .35); this.heave = Math.max(-.06, Math.min(.06, this.heave + this.heaveV * dt));
   }
+  /** Contact with a kerb or wall that lies towards n. The speed into it is lost, rubbing costs a share of it more, and the nose is turned along it so that the car slides on. */
+  private rub(nx: number, nz: number, dt: number) {
+    const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * Math.max(0, into - .5) / (s || 1)); vx *= t; vz *= t; if (into > .8) this.heaveV += Math.min(.35, into * .08); }
+    const f = Math.max(0, 1 - .22 * dt), out = fx * nx + fz * nz; this.v = (vx * fx + vz * fz) * f; this.u = (vz * fx - vx * fz) * f; if (out * Math.sign(this.v || 1) > 0) { const side = Math.sign(fx * nz - fz * nx) || 1; this.r = 0; this.h = wrap(this.h - side * Math.min(Math.asin(Math.min(1, Math.abs(out))), dt * (.4 + Math.min(2.2, Math.abs(this.v) * .5))) * Math.sign(this.v || 1)); }
+  }
   private follow(dt: number) {
     const { map } = this, hits = map.near(this.x, this.z, 16, this.y, 3); this.touching = false; let best: Hit | undefined, bc = 1e9; const cur = this.edge >= 0 ? map.edges[this.edge] : undefined;
     const cost = (h: Hit) => { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), al = Math.abs(p.fx * this.fx + p.fz * this.fz), joined = !cur || cur.i === e.i || e.a === cur.a || e.b === cur.b || e.a === cur.b || e.b === cur.a; return Math.max(0, h.d - e.w / 2) * 3 + h.d * .5 + (1 - al) * 7 + (cur?.i === e.i ? -.8 : 0) + (joined ? 0 : 6) - (this.prefer?.has(e.i) ? 5 : 0); };
     const inside = hits.filter(h => h.d <= map.edges[h.e].w / 2 + .1); for (const h of inside.length ? inside : hits) { const c = cost(h); if (c < bc) { bc = c; best = h; } }
     if (!best) { this.still(); return; }
     if (!inside.length) {
-      const lim = map.edges[best.e].w / 2, k = lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true;
-      // The speed into the kerb is lost, rubbing costs a share of it more, and the nose is turned along the kerb so that the car slides on.
-      const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * into / (s || 1)); vx *= t; vz *= t; if (into > .8) this.heaveV += Math.min(.35, into * .08); }
-      const f = Math.max(0, 1 - 1.2 * dt), out = fx * nx + fz * nz; this.v = (vx * fx + vz * fz) * f; this.u = (vz * fx - vx * fz) * f; if (out * Math.sign(this.v || 1) > 0) { const side = Math.sign(fx * nz - fz * nx) || 1; this.r = 0; this.h = wrap(this.h - side * Math.min(Math.asin(Math.min(1, Math.abs(out))), dt * (.4 + Math.min(2.2, Math.abs(this.v) * .5))) * Math.sign(this.v || 1)); }
+      const lim = map.edges[best.e].w / 2, k = lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true; this.rub(nx, nz, dt);
+    } else if (map.edges[best.e].st !== 0) {
+      // Bridges and tunnels have a wall at the edge, so there the whole width of the car has to fit, not just its middle.
+      for (const w of [-HALF, HALF]) { let over = 9, nx = 0, nz = 0; for (const h of hits) { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), dx = this.x - h.x, dz = this.z - h.z; if (Math.abs(dx * p.fx + dz * p.fz) > e.w / 2) continue; const o = dz * p.fx - dx * p.fz + w * (p.fx * this.fx + p.fz * this.fz), q = Math.abs(o) - Math.max(e.w / 2, HALF + .2); if (q < over) { over = q; nx = -p.fz * Math.sign(o); nz = p.fx * Math.sign(o); } } if (over > 0 && over < 9) { const k = Math.min(over, 1.5 * dt + .02); this.x -= nx * k; this.z -= nz * k; this.touching = true; this.rub(nx, nz, dt); } }
     }
     this.edge = best.e; this.s = best.s; const p = map.pose(best.e * 2, best.s), g = p.fx * this.fx + p.fz * this.fz >= 0 ? 1 : -1; this.side = best.d * best.side * g;
     const slope = p.slope * (p.fx * this.fx + p.fz * this.fz), was = this.pitch; this.y += slope * this.v * dt; this.y += (best.y - this.y) * (1 - Math.exp(-dt * 14)); this.pitch += (Math.atan(slope) - this.pitch) * (1 - Math.exp(-dt * 7)); this.heaveV -= (this.pitch - was) * Math.abs(this.v) * .12;
