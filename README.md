@@ -1,6 +1,6 @@
 # HK Driving Sim
 
-An open-world drive through the real roads of Hong Kong Island and Kowloon, in the browser. Streets, signs, signals, trees and building heights come from government maps.
+An open-world drive through the real roads of Hong Kong Island, Kowloon and the southern New Territories (Tsuen Wan, Kwai Tsing, Sha Tin, Sai Kung), in the browser. Streets, signs, signals, trees and building heights come from government maps.
 
 **This is a study aid. On the road, real signs, markings and police directions always come first.** The map data can be out of date or wrong.
 
@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 ## Adding a district
 
 1. In `src/config/areas.ts`, add an entry with an outline and `enabled: true`.
-2. Run `npm run data:build`, `npm run streets:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
+2. Run `npm run data:build`, then `npm run basemap:fetch` (it reads the sheet list from the roads just built), then `npm run data:build` again, `npm run streets:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
 3. Run `npm test` and `npm run test:drive`.
 
 ## Layout

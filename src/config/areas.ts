@@ -18,7 +18,7 @@ export const AREAS: Area[] = [
       [114.262, 22.303], [114.268, 22.262], [114.200, 22.280], [114.150, 22.283]],
   },
   {
-    id: 'nt-south', en: 'Tsuen Wan, Kwai Tsing, Sha Tin and Sai Kung', zh: '荃灣、葵青、沙田及西貢', enabled: false, // overlaps Kowloon, so roads over the hills are whole
+    id: 'nt-south', en: 'Tsuen Wan, Kwai Tsing, Sha Tin and Sai Kung', zh: '荃灣、葵青、沙田及西貢', enabled: true, // overlaps Kowloon, so roads over the hills are whole
     ring: [[114.060, 22.372], [114.085, 22.385], [114.130, 22.395], [114.165, 22.405], [114.190, 22.432], [114.240, 22.440], [114.285, 22.395],
       [114.285, 22.275], [114.262, 22.285], [114.235, 22.320], [114.190, 22.340], [114.135, 22.335], [114.118, 22.320], [114.080, 22.320], [114.075, 22.345]],
   },

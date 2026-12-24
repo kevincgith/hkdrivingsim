@@ -17,6 +17,10 @@ export const READY: Ready[] = [
   { id: 'tst-mk', en: 'Tsim Sha Tsui to Mong Kok', zh: '尖沙咀至旺角', whyEn: 'Busy one-way streets around Nathan Road.', whyZh: '彌敦道一帶的繁忙單程街。', from: { road: 'Nathan Road', at: [114.1722, 22.2985] }, to: { road: 'Argyle Street', at: [114.1715, 22.3190] } },
   { id: 'kt-hh', en: 'Kwun Tong to Hung Hom', zh: '觀塘至紅磡', whyEn: 'Choosing the right flyover through Kowloon Bay.', whyZh: '在九龍灣選對天橋。', from: { road: 'Kwun Tong Road', at: [114.2235, 22.3135] }, to: { road: 'Hung Hom Road', at: [114.1902, 22.3077] } },
   { id: 'lck-kb', en: 'Lai Chi Kok to Kowloon Bay', zh: '荔枝角至九龍灣', whyEn: 'Right across Kowloon from west to east.', whyZh: '由西至東橫越九龍。', from: { road: 'Lai Chi Kok Road', at: [114.1450, 22.3365] }, to: { road: 'Wang Chiu Road', at: [114.2088, 22.3231] } },
+  { id: 'st-tst', en: 'Sha Tin to Tsim Sha Tsui', zh: '沙田至尖沙咀', whyEn: 'Through the Lion Rock Tunnel and down into the city.', whyZh: '穿過獅子山隧道駛入市區。', from: { road: 'Tai Chung Kiu Road', at: [114.1919, 22.3785] }, via: [{ road: 'Lion Rock Tunnel Road', at: [114.1864, 22.3674] }], to: { road: 'Nathan Road', at: [114.1712, 22.3094] } },
+  { id: 'tw-st', en: 'Tsuen Wan to Sha Tin', zh: '荃灣至沙田', whyEn: 'Under the hills instead of round them.', whyZh: '穿山而過，不必繞路。', from: { road: 'Castle Peak Road - Tsuen Wan', at: [114.1158, 22.3737] }, to: { road: 'Sha Tin Centre Street', at: [114.1884, 22.3819] } },
+  { id: 'sk-ch', en: 'Sai Kung to Mong Kok', zh: '西貢至旺角', whyEn: 'From a quiet coast road into heavy traffic.', whyZh: '由寧靜的海岸公路駛入繁忙市區。', from: { road: 'Po Tung Road', at: [114.2709, 22.3829] }, to: { road: 'Nathan Road', at: [114.1700, 22.3165] } },
+  { id: 'kc-central', en: 'Kwai Chung to Central', zh: '葵涌至中環', whyEn: 'Expressway lanes, then the western tunnel.', whyZh: '快速公路選線，再過西隧。', from: { road: 'Kwai Chung Road', at: [114.1257, 22.3450] }, via: [{ road: 'Western Harbour Crossing', at: [114.1520, 22.2965] }], to: { road: 'Connaught Road Central', at: [114.1570, 22.2842] } },
 ];
 export interface Spot { e: number; s: number; dirs: Dir[]; far: number }
 /** Every carriageway with that name close to the point, nearest first. */

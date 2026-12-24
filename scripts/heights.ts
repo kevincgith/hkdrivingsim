@@ -17,6 +17,15 @@ export function readShore(types = 'HW|SW|CW', dir = 'data/raw/ib1000'): [number,
     for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) if (types.split('|').includes(/<fme:CARTOHYDROLINETYPE>([^<]*)</.exec(m)?.[1] ?? '')) for (const g of m.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = g[1].trim().split(/\s+/).map(Number), l: [number, number][] = []; for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); if (l.length > 1) o.push(l); } }
   return o;
 }
+/** Surveyed water: rivers, channels, ponds, reservoirs and pools, each with its outline and islands. Covered culverts are left out. */
+export interface Water { kind: string; r: [number, number][][] }
+export function readWater(dir = 'data/raw/ib1000'): Water[] {
+  const o: Water[] = []; if (!fs.existsSync(dir)) return o;
+  for (const f of zips(dir)) { const e = new AdmZip(`${dir}/${f}`).getEntries().find(e => e.entryName.endsWith('/HydroPolygon.gml')); if (!e) continue;
+    for (const m of e.getData().toString('utf8').split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const kind = /<fme:HYDROPOLYGONTYPE>([^<]*)</.exec(m)?.[1].trim() ?? ''; if (kind === 'CUL') continue;
+      for (const patch of m.split('<gml:PolygonPatch').slice(1)) { const r = patch.split(/<gml:(?:exterior|interior)>/).slice(1).map(q => { const l: [number, number][] = []; for (const x of q.matchAll(/<gml:posList[^>]*>([^<]*)</g)) { const v = x[1].trim().split(/\s+/).map(Number); for (let i = 0; i + 2 < v.length; i += 3) l.push([v[i + 1] - ORIGIN.e, ORIGIN.n - v[i]]); } return l; }).filter(l => l.length > 3); if (r.length) o.push({ kind, r }); } } }
+  return o;
+}
 /** Slopes registered with the government and drawn on the 1:1000 maps. */
 export function readSlopes(dir = 'data/raw/ib1000'): [number, number][][] {
   const o: [number, number][][] = []; if (!fs.existsSync(dir)) return o;
