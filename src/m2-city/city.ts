@@ -16,6 +16,9 @@ export class City {
     this.mats = { t: L({ map: soil(aniso) }), b: [homes, glass, offices, shops].map(f => L({ map: f(aniso) })), r: L({ side: THREE.DoubleSide, map: asphalt(aniso) }), w: L({ side: THREE.DoubleSide, map: paving(aniso) }), f: L({ map: railing(aniso), alphaTest: .4, side: THREE.DoubleSide }), g: L({ side: THREE.DoubleSide }), q: L({ map: this.signs(base, aniso), alphaTest: .5, emissive: 0x3a3a3a }), l: [lamps(true), lamps(false)].map(map => new THREE.MeshBasicMaterial({ map })), m: L({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }) };
     this.sea = new THREE.Mesh(new THREE.CircleGeometry(6000, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x4d7f97 })); this.sea.position.y = 1.1; this.group.add(this.sea);
     this.real = new Real(new URL(base, location.href).href, aniso, bc, k => { const s = this.squares.get(k); if (s) s.plain.visible = this.bldOn && !this.real.loaded.has(k); this.version++; }, () => !this.queue.length && !this.wait.size); this.group.add(this.real.group);
+    // Large soft patches over the fine grain, so that long roads do not look freshly laid.
+    this.mats.r.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float worn = texture2D( map, vMapUv * .037 ).g * .6 + texture2D( map, vMapUv * .011 + .31 ).g * .4; diffuseColor.rgb *= clamp( 1. + ( worn - .74 ) * 2.2, .8, 1.16 );`); };
     let ok!: () => void; this.ready = new Promise(r => { ok = r; });
     this.worker.onmessage = ev => { const d = ev.data; if (d.ready) return ok(); this.wait.delete(d.key); if (d.error) { this.missing.add(d.key); console.error(`Map square ${d.key} failed: ${d.error}`); this.pump(); return; } this.add(d); this.pump(); if (!this.queue.length && !this.wait.size) this.real.update(this.lx, this.lz); };
     this.worker.postMessage({ init: new URL(base, location.href).href });

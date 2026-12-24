@@ -3,7 +3,7 @@ import { ShapeUtils, Vector2 } from 'three'; import type { Buf } from './tile.wo
 export interface StreetFile { road: number[][][]; walk: number[][][]; tram: number[][]; lines: [number, number, number, number, number, number[]][]; fills: [number, number, number[]][]; syms: [string, number, number, number, number, number][]; rails: [number, number, number[]][]; signs: [number, number, number, number, string[]][]; lights: [string, number, number, number, number][]; lamps: number[]; trees: number[]; bays?: number[]; foot?: number[][]; roadFill?: number[][][]; walkFill?: number[][][] }
 export interface Shape { size: number; p: number[]; i: number[] }
 export type Atlas = Record<string, [u0: number, v0: number, u1: number, v1: number, aspect: number]>;
-const UP = [0, 1, 0], ROAD = [104, 104, 104], PAVE = [186, 180, 172], KERB = [176, 174, 168], VERGE = [128, 136, 104], WHITE = [226, 228, 226], YELLOW = [232, 180, 38], TACTILE = [214, 176, 60], STEEL = [150, 153, 156], POST = [112, 116, 118], DARK = [34, 36, 38], K = .13;
+const UP = [0, 1, 0], ROAD = [126, 125, 122], PAVE = [186, 180, 172], KERB = [176, 174, 168], VERGE = [128, 136, 104], WHITE = [226, 228, 226], YELLOW = [232, 180, 38], TACTILE = [214, 176, 60], STEEL = [150, 153, 156], POST = [112, 116, 118], DARK = [34, 36, 38], K = .13;
 type P = [number, number];
 export interface Out { s: Buf; w: Buf; m: Buf; f: Buf; g: Buf; q: Buf; l0: Buf; l1: Buf }
 export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atlas, map: RoadMap, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, o: Out): { tr: Float32Array; sig: Float32Array; bays: Float32Array; foot: Float32Array } {

@@ -1,12 +1,13 @@
 /**
  * Lands Department "3D Visualisation Map (Individualised models)" from Open3Dhk, one 1:1000 map sheet at a time.
  *   npm run buildings:fetch -- 11-SW-15A [more sheets]
+ *   npm run buildings:fetch -- --bridges 11-SW-15A    the small folder of footbridges, flyovers and subways instead
  * A sheet is about 1 GB, nearly all photos. This reads single buildings out of the remote zip, keeps each photo at up to SIZE pixels, stored smaller. It can be stopped and started again. LANDSD_DOWNLOAD_KEY must be in .env: accept the terms at https://3d.map.gov.hk/download-api.
  */
 import fs from 'node:fs'; import path from 'node:path'; import { inflateRawSync, gzipSync } from 'node:zlib'; import sharp from 'sharp';
 const SIZE = 4096, AT_ONCE = 6, HOST = 'https://data11.map.gov.hk/api/3d-zip/GLTF';
 const key = process.env.LANDSD_DOWNLOAD_KEY ?? (fs.existsSync('.env') ? /^LANDSD_DOWNLOAD_KEY=(.+)$/m.exec(fs.readFileSync('.env', 'utf8'))?.[1].trim() : ''); if (!key) { console.error('LANDSD_DOWNLOAD_KEY is missing from .env'); process.exit(1); }
-const sheets = process.argv.slice(2); if (!sheets.length) { console.error('Name at least one sheet, for example 11-SW-15A'); process.exit(1); }
+const bridges = process.argv.includes('--bridges'), FOLDER = bridges ? /^INFRASTRUCTURE\/([^/]+)\/.+/ : /^BUILDING\/([^/]+)\/.+/, sheets = process.argv.slice(2).filter(a => !a.startsWith('--')); if (!sheets.length) { console.error('Name at least one sheet, for example 11-SW-15A'); process.exit(1); }
 interface Entry { name: string; at: number; size: number; method: number }
 let got = 0;
 async function range(sheet: string, a: number, b: number): Promise<{ data: Buffer; total: number }> {
@@ -19,9 +20,9 @@ async function listing(sheet: string) {
   return { list: o.sort((a, b) => a.at - b.at), end: cd };
 }
 for (const sheet of sheets) {
-  const dir = `data/raw/b3dfull/${sheet}`; fs.mkdirSync(dir, { recursive: true }); const { list, end } = await listing(sheet), groups = new Map<string, { e: Entry; next: number }[]>();
-  list.forEach((e, i) => { const m = /^BUILDING\/([^/]+)\/.+/.exec(e.name); if (m) groups.set(m[1], [...(groups.get(m[1]) ?? []), { e, next: list[i + 1]?.at ?? end }]); });
-  const todo = [...groups].filter(([id]) => !fs.existsSync(`${dir}/${id}.json.gz`)), t0 = Date.now(); let done = 0; console.log(`${sheet}: ${groups.size} buildings, ${todo.length} to fetch`);
+  const dir = `data/raw/${bridges ? 'b3dinfra' : 'b3dfull'}/${sheet}`; fs.mkdirSync(dir, { recursive: true }); const { list, end } = await listing(sheet), groups = new Map<string, { e: Entry; next: number }[]>();
+  list.forEach((e, i) => { const m = FOLDER.exec(e.name); if (m) groups.set(m[1], [...(groups.get(m[1]) ?? []), { e, next: list[i + 1]?.at ?? end }]); });
+  const todo = [...groups].filter(([id]) => !fs.existsSync(`${dir}/${id}.json.gz`)), t0 = Date.now(); let done = 0; console.log(`${sheet}: ${groups.size} models, ${todo.length} to fetch`);
   const one = async ([id, l]: (typeof todo)[number]) => {
     const file = new Map<string, Buffer>(); for (const { e, next } of l) { const { data: d } = await range(sheet, e.at, next - 1), s = 30 + d.readUInt16LE(26) + d.readUInt16LE(28), raw = d.subarray(s, s + e.size); file.set(path.basename(e.name), e.method === 8 ? inflateRawSync(raw) : raw); }
     const g = JSON.parse(file.get(`${id}.gltf`)!.toString()), bin = file.get(`${id}.bin`)!, node = g.nodes.find((n: any) => n.matrix)?.matrix; if (!node) throw new Error(`${id}: no position`);

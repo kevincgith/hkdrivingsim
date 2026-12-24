@@ -18,12 +18,14 @@ export class Buf {
 export type Mesh = ReturnType<Buf['out']>;
 const ASPHALT = [84, 86, 89], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WALL = [196, 192, 180], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
 
+/** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
+const STEEP = 4;
 function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number, st: number) {
   const b = new Buf(), M = (N - 1) / st + 1, g = (i: number, j: number) => { const v = hs[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))]; return v === HOLE ? NaN : v / 20; };
   const COL = [[166, 161, 153], [98, 128, 82], [112, 146, 96], [84, 96, 98]];
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const I = i * st, J = j * st, y = g(I, J), dx = (g(I + 1, J) - g(I - 1, J)) || 0, dz = (g(I, J + 1) - g(I, J - 1)) || 0, l = Math.hypot(dx, 2 * TERRAIN_STEP, dz);
-    let k = cv[J * N + I]; if (!k && Math.hypot(dx, dz) > 9) k = 1; const c = COL[k], s = .95 + ((I * 7 + J * 13) % 11) / 110;
+    let k = cv[J * N + I]; if (!k && Math.hypot(dx, dz) > STEEP) k = 1; const c = COL[k], s = .95 + ((I * 7 + J * 13) % 11) / 110;
     b.v(x0 + I * TERRAIN_STEP, (isNaN(y) ? 0 : y) - (st > 1 ? .5 : 0), z0 + J * TERRAIN_STEP, -dx / l, 2 * TERRAIN_STEP / l, -dz / l, [c[0] * s, c[1] * s, c[2] * s], (x0 + I * TERRAIN_STEP) / 9, (z0 + J * TERRAIN_STEP) / 9);
   }
   for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { let hole = false; for (let q = 0; q <= st && !hole; q++) for (let r = 0; r <= st; r++) if (hs[(j * st + q) * N + i * st + r] === HOLE) { hole = true; break; } if (hole) continue; const a = j * M + i; b.i.push(a, a + M, a + 1, a + 1, a + M, a + M + 1); }
@@ -55,7 +57,7 @@ function buildings(d: Int16Array, x0: number, z0: number) {
 
 /** Tree positions in wooded cells, kept off roads. Where each tree stands is made up; that the area is wooded comes from OpenStreetMap. */
 function trees(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number) {
-  const o: number[] = []; for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const h = hs[j * N + i], r = ((i * 7919 + j * 104729 + 13) % 1009) / 1009; if (cv[j * N + i] !== 1 || h === HOLE || r > .3) continue; const x = x0 + i * TERRAIN_STEP + r * 9, z = z0 + j * TERRAIN_STEP + ((r * 71) % 1) * 4; if (map.near(x, z, 14).some(q => q.d < map.edges[q.e].w / 2 + 4)) continue; o.push(x, h / 20 - .4, z, .75 + ((r * 37) % 1) * .8); }
+  const o: number[] = []; for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const h = hs[j * N + i], r = ((i * 7919 + j * 104729 + 13) % 1009) / 1009; const wild = cv[j * N + i] === 1 || (!cv[j * N + i] && i > 0 && j > 0 && Math.hypot(hs[j * N + i + 1] - hs[j * N + i - 1], hs[(j + 1) * N + i] - hs[(j - 1) * N + i]) / 20 > STEEP); if (!wild || h === HOLE || r > .3) continue; const x = x0 + i * TERRAIN_STEP + r * 9, z = z0 + j * TERRAIN_STEP + ((r * 71) % 1) * 4; if (map.near(x, z, 14).some(q => q.d < map.edges[q.e].w / 2 + 4)) continue; o.push(x, h / 20 - .4, z, .75 + ((r * 37) % 1) * .8); }
   return new Float32Array(o);
 }
 

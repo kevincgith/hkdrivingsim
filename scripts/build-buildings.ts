@@ -4,7 +4,7 @@
  * Usage: npm run buildings:build [-- square ...]
  */
 import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import sharp from 'sharp'; import { execFile } from 'node:child_process'; import { nodeRoads } from './roads-node'; import { ORIGIN, TILE } from '../src/config/areas';
-const SRC = 'data/raw/b3dfull', OUT = 'public/data/b', SHEET = 2048, PAD = 2, UNIT = .02;
+const SRC = 'data/raw/b3dfull', INFRA = 'data/raw/b3dinfra', OUT = 'public/data/b', SHEET = 2048, PAD = 2, UNIT = .02;
 interface Part { p: number[]; n: number[]; u: number[]; i: number[]; img: string; box: number[]; w: number; h: number; col: number[] | null }
 const STREET = 7.5, map = nodeRoads(), roadNear = (x: number, z: number) => map.near(x, z, 45).some(h => map.edges[h.e].st !== 2 && h.d - map.edges[h.e].w / 2 < 22), sizes = new Map<string, [number, number]>(); // STREET: metres above the ground that count as street level
 type V = [x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number];
@@ -25,15 +25,29 @@ const MAXPX = 1000;
 const only = process.argv.slice(2), child = process.env.BUILDINGS_SHARD !== undefined;
 // The main run finds the squares, then lets a few helpers pack them side by side.
 const squareOf = (m: number[]) => `${Math.floor((m[12] - ORIGIN.e) / TILE)}_${Math.floor((m[14] + ORIGIN.n) / TILE)}`; const squares = new Map<string, Part[]>(), cover: number[][] = [], tally = new Map<string, number>(); let count = 0;
-for (const sheet of fs.existsSync(SRC) ? fs.readdirSync(SRC).filter(s => fs.existsSync(`${SRC}/${s}/done`)) : []) {
+const ready = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(s => fs.existsSync(`${dir}/${s}/done`)).map(s => ({ from: `${dir}/${s}`, bridge: dir === INFRA })) : []); let flyovers = 0;
+/** Whether a model carries an elevated road. Those are left out, as the road builder already draws them. */
+function carriesRoad(m: number[], prims: { p: number[]; i: number[] }[]) {
+  let all = 0, road = 0; for (const q of prims) { const at = (k: number) => { const [x, y, z] = [q.p[k * 3], q.p[k * 3 + 1], q.p[k * 3 + 2]]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - ORIGIN.e, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14] + ORIGIN.n]; };
+    for (let i = 0; i < q.i.length; i += 3) { const [a, b, c] = [at(q.i[i]), at(q.i[i + 1]), at(q.i[i + 2])], A = ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2; if (A <= 0) continue; all += A; const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3; if (map.near(x, z, 14).some(h => { const e = map.edges[h.e]; return e.st === 1 && h.d < e.w / 2 + 1 && Math.abs(map.pose(h.e * 2, h.s).y - y) < 3; })) road += A; } }
+  return all > 0 && road / all > .1;
+}
+/** Parts of a footbridge that reach down to a ground-level road: pillars and stair ends, about one point for each metre. */
+const pillars = new Map<string, number[]>();
+function findPillars(m: number[], prims: { p: number[]; i: number[] }[]) {
+  for (const q of prims) { const at = (k: number) => { const [x, y, z] = [q.p[k * 3], q.p[k * 3 + 1], q.p[k * 3 + 2]]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - ORIGIN.e, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14] + ORIGIN.n]; };
+    for (let i = 0; i < q.i.length; i += 3) { const t = [0, 1, 2].map(j => at(q.i[i + j])), lo = Math.min(...t.map(v => v[1])), hi = Math.max(...t.map(v => v[1])), x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3, h = map.near(x, z, 14).find(h => map.edges[h.e].st === 0 && h.d < map.edges[h.e].w / 2); if (!h) continue; const y = map.pose(h.e * 2, h.s).y; if (lo > y + 1.5 || hi < y + 1.5) continue; for (const v of [...t, [x, y, z]]) pillars.set(`${Math.round(v[0])}_${Math.round(v[2])}`, [Math.round(v[0] * 10) / 10, Math.round(v[2] * 10) / 10]); } }
+}
+for (const { from, bridge } of [...ready(SRC), ...ready(INFRA)]) {
   const cell = new Map<string, number>();
-  for (const f of fs.readdirSync(`${SRC}/${sheet}`).filter(f => f.endsWith('.json.gz'))) {
-    const id = f.slice(0, -8), { m, prims } = JSON.parse(gunzipSync(fs.readFileSync(`${SRC}/${sheet}/${f}`)).toString()); count++;
-    const cx = m[12] - ORIGIN.e, cz = m[14] + ORIGIN.n, key = squareOf(m), c = `${Math.floor((m[12] - 836000) / 750)}_${Math.floor((-m[14] - 815000) / 600)}`; cell.set(c, (cell.get(c) ?? 0) + 1); const seen = tally.get(key) ?? 0; tally.set(key, seen + 1); if (!child || !only.includes(key)) continue;
+  for (const f of fs.readdirSync(from).filter(f => f.endsWith('.json.gz'))) {
+    const id = f.slice(0, -8), { m, prims } = JSON.parse(gunzipSync(fs.readFileSync(`${from}/${f}`)).toString()); if (bridge && carriesRoad(m, prims)) { flyovers++; continue; } if (bridge && !child) findPillars(m, prims); count++;
+    const cx = m[12] - ORIGIN.e, cz = m[14] + ORIGIN.n, key = squareOf(m), c = `${Math.floor((m[12] - 836000) / 750)}_${Math.floor((-m[14] - 815000) / 600)}`; if (!bridge) cell.set(c, (cell.get(c) ?? 0) + 1); const seen = tally.get(key) ?? 0; tally.set(key, seen + 1); if (!child || !only.includes(key)) continue;
     let base = 1e9; const all: { t: V[]; img: string; col: number[] | null }[] = []; for (const q of prims) {
       const vs: V[] = []; for (let i = 0; i < q.p.length; i += 3) { const [x, y, z] = [q.p[i], q.p[i + 1], q.p[i + 2]], [a, b, d] = [q.n[i], q.n[i + 1], q.n[i + 2]]; vs.push([m[0] * x + m[4] * y + m[8] * z + cx, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + cz, m[0] * a + m[4] * b + m[8] * d, m[1] * a + m[5] * b + m[9] * d, m[2] * a + m[6] * b + m[10] * d, q.u[i / 3 * 2] ?? 0, q.u[i / 3 * 2 + 1] ?? 0]); }
-      base = Math.min(base, ...vs.map(v => v[1])); const img = q.img < 0 || !q.u.length ? '' : `${SRC}/${sheet}/${id}_${q.img}.webp`; for (let i = 0; i < q.i.length; i += 3) all.push({ t: [vs[q.i[i]], vs[q.i[i + 1]], vs[q.i[i + 2]]], img, col: q.col });
+      base = Math.min(base, ...vs.map(v => v[1])); const img = q.img < 0 || !q.u.length ? '' : `${from}/${id}_${q.img}.webp`; for (let i = 0; i < q.i.length; i += 3) all.push({ t: [vs[q.i[i]], vs[q.i[i + 1]], vs[q.i[i + 2]]], img, col: q.col });
     }
+    if (bridge) base = Math.max(...all.flatMap(q => q.t.map(v => v[1]))); // every part of a footbridge is seen from the street
     const groups = new Map<string, { t: V[][]; col: number[] | null }>(); for (const { t, img, col } of all) { const k = img || `c${JSON.stringify(col)}`, g = groups.get(k) ?? { t: [], col }; g.t.push(t); groups.set(k, g); }
     const l = squares.get(key) ?? []; for (const [k, g] of groups) {
       const img = k[0] === 'c' ? '' : k; let W = 1, H = 1; if (img) { const M = await sharp(img).metadata(); W = M.width!; H = M.height!; sizes.set(img, [W, H]); }
@@ -47,7 +61,8 @@ for (const sheet of fs.existsSync(SRC) ? fs.readdirSync(SRC).filter(s => fs.exis
 if (!child) {
   const t0 = Date.now(), full = !only.length; if (full) fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true }); const todo = [...tally].filter(([k]) => full || only.includes(k)).sort((a, b) => b[1] - a[1]).map(t => t[0]), got: Record<string, number> = full ? {} : JSON.parse(fs.readFileSync(`${OUT}/index.json`, 'utf8')).tiles; let bad = 0;
   await Promise.all(Array.from({ length: 3 }, async () => { while (todo.length) { const k = todo.shift()!; await new Promise<void>(done => execFile('npx', ['tsx', 'scripts/build-buildings.ts', k], { env: { ...process.env, BUILDINGS_SHARD: '1' }, maxBuffer: 1e8 }, (e, out, err) => { const m = /^SHEETS (\d+)$/m.exec(out); if (e || !m) { bad++; console.log(k, 'FAILED', err.slice(0, 400)); } else got[k] = Number(m[1]); done(); })); } }));
-  fs.writeFileSync(`${OUT}/index.json`, JSON.stringify({ unit: UNIT, cover, tiles: got })); const size = fs.readdirSync(OUT).reduce((s, f) => s + fs.statSync(`${OUT}/${f}`).size, 0); console.log(`${count} buildings, ${Object.keys(got).length} squares, ${Object.values(got).reduce((a, b) => a + b, 0)} picture sheets, ${(size / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`, JSON.stringify(got)); process.exit(bad ? 1 : 0);
+  fs.writeFileSync(`${OUT}/pillars.json`, JSON.stringify([...pillars.values()].flat()));
+  fs.writeFileSync(`${OUT}/index.json`, JSON.stringify({ unit: UNIT, cover, tiles: got })); const size = fs.readdirSync(OUT).reduce((s, f) => s + fs.statSync(`${OUT}/${f}`).size, 0); console.log(`${count} buildings and footbridges (${flyovers} flyovers left out), ${Object.keys(got).length} squares, ${Object.values(got).reduce((a, b) => a + b, 0)} picture sheets, ${(size / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`, JSON.stringify(got)); process.exit(bad ? 1 : 0);
 }
 const tiles: Record<string, number> = {}; 
 for (const [key, parts] of squares) {
