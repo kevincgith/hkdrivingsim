@@ -27,7 +27,7 @@ npm run dev
 
 ### Lands Department 3D buildings (optional, untested)
 
-Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the key to each request, so it never reaches the browser or the build. This works only with `npm run dev` or `npm run preview` on your own machine. No key was available when this was built, so this part has never been run with real tiles. Without a key, buildings are simple shapes from OpenStreetMap.
+Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the key to each request, so it never reaches the browser or the build. This works only with `npm run dev` or `npm run preview` on your own machine. No key was available when this was built, so this part has never been run with real tiles. Without a key, buildings are simple shapes from the Lands Department 1:1000 maps, with photo buildings in the areas already built.
 
 ## Controls
 
@@ -44,8 +44,9 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 
 - **From the Transport Department:** road lines, names, directions, levels, route numbers, banned turns, no-stopping zones, and speed limits where recorded.
 - **From the Lands Department:** ground heights.
-- **From OpenStreetMap:** building outlines, lane counts, and some missing road names.
-- **Worked out by this project:** exact road heights, road widths, and more than half of the building heights.
+- **From the Lands Department 1:1000 maps:** building outlines, base and roof levels, kerbs, railings and spot heights.
+- **From OpenStreetMap:** kinds of building, the few buildings outside the map sheets, parks and woods, lane counts, and some missing road names.
+- **Worked out by this project:** road heights between surveyed points, road widths where no kerb is mapped, and the height of 1,289 small buildings with no recorded level.
 - **Generic, not real:** building fronts, shopfronts, pavements, kerbs and where each tree stands. Use the Photo button to see the real place in Google Street View.
 - **Not included:** traffic lights, overhead signs, real lane arrows, other traffic and temporary changes.
 
