@@ -1,0 +1,32 @@
+{
+  "name": "hk-driving-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "3d-tiles-renderer": "^0.5.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "fflate": "^0.8.4",
+    "gdal3.js": "^2.8.1",
+    "playwright": "^1.66.1",
+    "polygon-clipping": "^0.15.7",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "data:fetch": "tsx scripts/fetch-data.ts",
+    "data:build": "tsx scripts/build-data.ts",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "npm run test:unit && npm run test:browser",
+    "test:unit": "vitest run",
+    "test:browser": "tsx tests/browser/run.ts"
+  }
+}

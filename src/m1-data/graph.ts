@@ -1,0 +1,92 @@
+import type { RawEdge, RawNsr, RawTurn, RoadFile } from './types';
+
+/** A directed road: edge index * 2, plus 1 when travelling from b to a. */
+export type Dir = number;
+export interface Edge extends RawEdge { i: number; pts: Float32Array; cum: Float32Array; len: number }
+export interface Pose { x: number; y: number; z: number; fx: number; fz: number; slope: number }
+export interface Hit { e: number; s: number; d: number; side: number; y: number; x: number; z: number }
+export interface Name { en: string; zh: string }
+
+const CELL = 40, key = (i: number, j: number) => (i + 2048) * 4096 + j + 2048;
+
+export class RoadMap {
+  edges: Edge[]; nodes: RoadFile['nodes']; at: number[][]; places: RoadFile['places']; meta: RoadFile['meta']; tiles: Set<string>;
+  bans = new Map<string, RawTurn>(); longBans: { dirs: Dir[]; t: RawTurn }[] = []; nsrOf = new Map<number, RawNsr[]>();
+  private grid = new Map<number, number[]>(); private names: RoadFile['names'];
+
+  constructor(f: RoadFile) {
+    this.names = f.names; this.nodes = f.nodes; this.places = f.places; this.meta = f.meta; this.tiles = new Set(f.tiles);
+    this.edges = f.edges.map((r, i) => {
+      const n = r.p.length / 3, pts = new Float32Array(n * 3), cum = new Float32Array(n); let x = 0, z = 0, y = 0;
+      for (let k = 0; k < n; k++) {
+        x += r.p[k * 3]; z += r.p[k * 3 + 1]; y += r.p[k * 3 + 2];
+        pts[k * 3] = x / 10; pts[k * 3 + 1] = y / 10; pts[k * 3 + 2] = z / 10;
+        if (k) cum[k] = cum[k - 1] + Math.hypot(pts[k * 3] - pts[k * 3 - 3], pts[k * 3 + 2] - pts[k * 3 - 1]);
+      }
+      return { ...r, p: [], i, pts, cum, len: cum[n - 1] };
+    });
+    this.at = f.nodes.map(() => []);
+    for (const e of this.edges) {
+      this.at[e.a].push(e.i); if (e.b !== e.a) this.at[e.b].push(e.i);
+      for (let k = 1; k < e.cum.length; k++) {
+        const ax = e.pts[k * 3 - 3], az = e.pts[k * 3 - 1], bx = e.pts[k * 3], bz = e.pts[k * 3 + 2], m = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)) + 1; let last = -1;
+        for (let q = 0; q <= m; q++) { const c = key(Math.floor((ax + (bx - ax) * q / m) / CELL), Math.floor((az + (bz - az) * q / m) / CELL)); if (c === last) continue; last = c; const l = this.grid.get(c), v = e.i * 1024 + k; if (!l) this.grid.set(c, [v]); else if (l[l.length - 1] !== v) l.push(v); }
+      }
+    }
+    for (const t of f.turns) {
+      let ds: Dir[][] = [[t.e[0] * 2 + (t.end ? 0 : 1)]];
+      for (const e of t.e.slice(1)) ds = ds.flatMap(p => { const v = this.endOf(p[p.length - 1]); const o: Dir[][] = []; if (this.edges[e].a === v) o.push([...p, e * 2]); if (this.edges[e].b === v) o.push([...p, e * 2 + 1]); return o; });
+      for (const d of ds) if (d.length === 2) { const k = d[0] + '>' + d[1], old = this.bans.get(k); if (!old || old.pt) this.bans.set(k, t); } else this.longBans.push({ dirs: d, t });
+    }
+    for (const n of f.nsr) { const l = this.nsrOf.get(n.e); if (l) l.push(n); else this.nsrOf.set(n.e, [n]); }
+  }
+
+  startOf(d: Dir) { const e = this.edges[d >> 1]; return d & 1 ? e.b : e.a; }
+  endOf(d: Dir) { const e = this.edges[d >> 1]; return d & 1 ? e.a : e.b; }
+  /** Allowed by the one-way direction alone. */
+  flows(d: Dir) { return !(d & 1) || !this.edges[d >> 1].ow; }
+  /** Open to a private car: direction allowed and no all-day prohibition. */
+  open(d: Dir) { const e = this.edges[d >> 1]; return this.flows(d) && !(d & 1 ? e.pb : e.pf); }
+  ban(a: Dir, b: Dir): RawTurn | undefined { return this.bans.get(a + '>' + b); }
+  outgoing(node: number): Dir[] { const o: Dir[] = []; for (const i of this.at[node]) { const e = this.edges[i]; if (e.a === node) o.push(i * 2); if (e.b === node) o.push(i * 2 + 1); } return o; }
+  /** Every road a private car may legally take after `d`. A U-turn is offered only at a dead end. */
+  next(d: Dir): Dir[] {
+    const o: Dir[] = [], back = d ^ 1;
+    for (const n of this.outgoing(this.endOf(d))) if (n !== back && this.open(n) && !this.ban(d, n)) o.push(n);
+    if (!o.length && this.open(back) && !this.ban(d, back) && this.outgoing(this.endOf(d)).every(n => n === back || !this.open(n))) o.push(back);
+    return o;
+  }
+
+  name(e: number): Name { const n = this.edges[e].n; return n < 0 ? { en: '', zh: '' } : { en: this.names[n][0], zh: this.names[n][1] }; }
+  alias(e: number): Name { const n = this.edges[e].al; return n < 0 ? { en: '', zh: '' } : { en: this.names[n][0], zh: this.names[n][1] }; }
+  place(e: number) { return this.places[this.edges[e].di]; }
+
+  pose(d: Dir, s: number, out: Pose = { x: 0, y: 0, z: 0, fx: 0, fz: 0, slope: 0 }): Pose {
+    const e = this.edges[d >> 1], r = d & 1 ? e.len - s : s, c = e.cum; let lo = 1, hi = c.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (c[m] < r) lo = m + 1; else hi = m; }
+    const p = e.pts, k = lo * 3, l = c[lo] - c[lo - 1] || 1e-6, t = Math.max(0, Math.min(1, (r - c[lo - 1]) / l)), g = d & 1 ? -1 : 1;
+    out.x = p[k - 3] + (p[k] - p[k - 3]) * t; out.y = p[k - 2] + (p[k + 1] - p[k - 2]) * t; out.z = p[k - 1] + (p[k + 2] - p[k - 1]) * t;
+    out.fx = (p[k] - p[k - 3]) / l * g; out.fz = (p[k + 2] - p[k - 1]) / l * g; out.slope = (p[k + 1] - p[k - 2]) / l * g; return out;
+  }
+  /** Sideways offset, positive to the right, of the lane a left-driving car should use. */
+  laneOffset(d: Dir) { const e = this.edges[d >> 1]; if (!e.ow) return -e.w / 4; return e.ln && e.ln > 1 ? -(e.w / 2 - e.w / e.ln / 2) : 0; }
+  lanePose(d: Dir, s: number): Pose { const p = this.pose(d, s), o = this.laneOffset(d); p.x += -p.fz * o; p.z += p.fx * o; return p; }
+
+  /** Roads within r metres, nearest first. With y given, roads on another level are left out. */
+  near(x: number, z: number, r: number, y?: number, dy = 3.2): Hit[] {
+    const best = new Map<number, Hit>();
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const v of this.grid.get(key(i, j)) ?? []) {
+      const ei = Math.floor(v / 1024), k = v % 1024, e = this.edges[ei], p = e.pts, ax = p[k * 3 - 3], az = p[k * 3 - 1], dx = p[k * 3] - ax, dz = p[k * 3 + 2] - az, L = dx * dx + dz * dz;
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, hx = ax + dx * t, hz = az + dz * t, d = Math.hypot(x - hx, z - hz); if (d > r) continue;
+      const hy = p[k * 3 - 2] + (p[k * 3 + 1] - p[k * 3 - 2]) * t; if (y !== undefined && Math.abs(hy - y) > dy) continue;
+      const o = best.get(ei); if (!o || d < o.d) best.set(ei, { e: ei, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, d, side: Math.sign(dx * (z - az) - dz * (x - ax)) || 1, y: hy, x: hx, z: hz });
+    }
+    return [...best.values()].sort((a, b) => a.d - b.d);
+  }
+  nearest(x: number, z: number, y?: number, ok: (e: Edge) => boolean = () => true): Hit | undefined { for (const r of [15, 60, 250, 1200]) { const h = this.near(x, z, r, y).find(q => ok(this.edges[q.e])); if (h) return h; } }
+}
+
+export async function loadRoads(url: string): Promise<RoadMap> {
+  const r = await fetch(url); if (!r.ok) throw new Error(`Map data missing (${r.status}). Run npm run data:fetch, then npm run data:build.`);
+  return new RoadMap(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json());
+}
