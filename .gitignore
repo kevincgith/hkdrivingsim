@@ -12,3 +12,6 @@ test-results/
 playwright-report/
 *.log
 .DS_Store
+
+# Copies iCloud makes of the map data folder
+public/data *
