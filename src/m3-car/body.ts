@@ -1,7 +1,7 @@
 /** The car: a small five-door hatchback, shaped from cross-sections. Children marked "only" show from the driver's seat alone. */
 import * as THREE from 'three';
 /** Joins rounded cross-sections [z, half width at the bottom, half width at the top, bottom, top] into one smooth skin. */
-function loft(st: number[][], power = 5, seg = 28): THREE.BufferGeometry {
+export function loft(st: number[][], power = 5, seg = 28): THREE.BufferGeometry {
   const p: number[] = [], i: number[] = [], n = st.length;
   for (const [z, wb, wt, y0, y1] of st) for (let k = 0; k < seg; k++) { const a = (k + .5) / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), X = Math.sign(c) * Math.abs(c) ** (2 / power), Y = Math.sign(s) * Math.abs(s) ** (2 / power), t = (Y + 1) / 2; p.push(X * (wb + (wt - wb) * t), y0 + (y1 - y0) * t, z); }
   for (let j = 0; j < n - 1; j++) for (let k = 0; k < seg; k++) { const a = j * seg + k, b = j * seg + (k + 1) % seg; i.push(a, b, a + seg, b, b + seg, a + seg); }

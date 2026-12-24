@@ -55,3 +55,15 @@ export function lamps(go: boolean) {
   dot(32, 34, 23, !go, '#ff2a1c', '#3a100c'); dot(32, 96, 23, false, '#ffb020', '#3d2a08'); dot(32, 158, 23, go, '#20f08a', '#0a3320'); dot(96, 50, 30, go, '#ff2a1c', '#3a100c'); dot(96, 142, 30, !go, '#20f08a', '#0a3320');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+
+/** A clump of leaves on a clear background, and the crossed cards that carry it. */
+export function leaves() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 1500; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * (92 + 22 * Math.sin(a * 5 + 1) + 10 * Math.sin(a * 11)), x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * .86, l = 22 + r() * 20 + (128 - y) * .09 + i / 1500 * 9; g.fillStyle = `hsl(${84 + r() * 26},${32 + r() * 16}%,${l}%)`; g.beginPath(); g.ellipse(x, y, 3 + r() * 5, 2 + r() * 3, r() * 3.14, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+export function foliage() {
+  const p: number[] = [], u: number[] = [], n: number[] = [], i: number[] = []; const card = (c: number[], a: number[], b: number[]) => { const k = p.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(c[0] + a[0] * x + b[0] * y, c[1] + a[1] * x + b[1] * y, c[2] + a[2] * x + b[2] * y); u.push((x + 1) / 2, (y + 1) / 2); n.push(0, 1, 0); } i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + .2, d = (k % 2 ? 1 : -1) * .35; card([Math.sin(a) * d, 4.6 + (k % 2) * .3, Math.cos(a) * d], [Math.cos(a) * 2.7, 0, -Math.sin(a) * 2.7], [0, 2.4, 0]); } card([0, 4.9, 0], [2.4, .3, 0], [0, 0, 2.4]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
+}

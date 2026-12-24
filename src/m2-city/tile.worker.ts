@@ -120,8 +120,8 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
   }
-  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), tr = D ? streets(D, shapes, atlas, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : new Float32Array();
-  return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr };
+  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays } = D ? streets(D, shapes, atlas, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, l0, l1 }) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array() };
+  return { r: s.out(), m: m.out(), w: w.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays };
 }
 
 self.onmessage = async (ev: MessageEvent) => {
