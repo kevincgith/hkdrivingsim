@@ -13,8 +13,8 @@ export class Engine {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.ratio = Math.min(devicePixelRatio, 1.75); const sky = new THREE.Color(0xc3dbe8); this.scene.background = sky; this.scene.fog = new THREE.Fog(sky, 350, 1250);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9484, 2.1)); const sun = new THREE.DirectionalLight(0xfff1dc, 2); sun.position.set(-.5, .9, .55); this.scene.add(sun);
     this.city = new City(base, map.tiles, Math.min(8, this.gl.capabilities.getMaxAnisotropy())); this.scene.add(this.city.group); this.car = new Car(map); this.mirrors = new Mirrors(id => document.querySelector(`[data-mirror=${id}]`)); const b = makeCar(); this.body = b.group; this.wheel = b.wheel; this.scene.add(this.body);
-    addEventListener('resize', () => this.size()); this.size();
-    fetch('/landsd/status').then(r => (r.ok ? r.json() : null)).then(async s => { if (!s?.key) return; const { LandsTiles } = await import('../m2-city/landsd'); this.lands = new LandsTiles(this.cam, this.gl); this.scene.add(this.lands.group); }).catch(() => {});
+    this.cam.layers.enable(1); addEventListener('resize', () => this.size()); this.size();
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('/landsd/status').then(r => (r.ok ? r.json() : null)).then(async s => { if (!s?.key) return; const { LandsTiles } = await import('../m2-city/landsd'); this.lands = new LandsTiles(this.cam, this.gl); this.scene.add(this.lands.group); }).catch(() => {});
   }
   size() { const c = this.gl.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 74 : 62; this.cam.updateProjectionMatrix(); }
   start() { const f = (t: number) => { requestAnimationFrame(f); const dt = Math.min(.1, (t - this.last) / 1000 || .016); this.last = t; if (document.hidden || this.asleep) return; this.step(dt); }; requestAnimationFrame(f); }

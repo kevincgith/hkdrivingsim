@@ -25,6 +25,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "publish:preview": "sh scripts/publish-preview.sh",
     "test": "npm run test:unit && npm run test:browser",
     "test:unit": "vitest run",
     "test:browser": "tsx tests/browser/run.ts"
