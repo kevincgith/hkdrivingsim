@@ -16,7 +16,9 @@ if (!child) {
   if (!fs.existsSync('data/raw/tad')) execFileSync('unzip', ['-qoj', 'data/raw/dTAD_IRNP.gdb.zip', '-d', 'data/raw/tad']);
   const { syms } = readRules('data/raw/tad'); fs.writeFileSync(`${OUT}/sym.bin`, gzipSync(JSON.stringify(syms), { level: 9 })); await tad(); // fills the cache once, so the helpers only read it
   const n = Math.min(+(process.env.HELPERS ?? Math.max(1, Math.floor(os.cpus().length / 2))), Math.ceil(keys.length / 12)); console.log(`${keys.length} squares, ${n} helpers`); let bad = 0;
-  await Promise.all(Array.from({ length: n }, (_, i) => new Promise<void>(ok => spawn('npx', ['tsx', 'scripts/build-streets.ts', ...keys.filter((_, k) => Math.floor(k / 12) % n === i)], { stdio: 'inherit', env: { ...process.env, STREETS_SHARD: '1' } }).on('exit', c => { if (c) bad++; ok(); }))));
+  // Helpers take 24 neighbouring squares at a time, load only what lies near those, and end, which keeps memory low.
+  const jobs: string[][] = []; for (let i = 0; i < keys.length; i += 24) jobs.push(keys.slice(i, i + 24)); const one = () => new Promise<void>(ok => { const j = jobs.shift(); if (!j) return ok(); spawn('npx', ['tsx', 'scripts/build-streets.ts', ...j], { stdio: 'inherit', env: { ...process.env, STREETS_SHARD: '1' } }).on('exit', c => { if (c) { bad++; console.log(`FAILED batch ${j[0]} to ${j[j.length - 1]}`); } one().then(ok); }); });
+  await Promise.all(Array.from({ length: n }, one));
   const l = fs.readdirSync(OUT).filter(f => /^-?\d+_-?\d+\.bin$/.test(f)); fs.writeFileSync(`${OUT}/index.json`, JSON.stringify(l.map(f => f.slice(0, -4)))); console.log(`${l.length} squares ready, ${(l.reduce((a, f) => a + fs.statSync(`${OUT}/${f}`).size, 0) / 1e6).toFixed(1)} MB`); process.exit(bad ? 1 : 0);
 }
 async function tad() {
@@ -49,7 +51,7 @@ function sheet(no: string) {
     const e = z.getEntries().find(e => e.entryName.endsWith(`/${f}.gml`)); o[n] = []; if (!e) continue; const x = e.getData().toString('utf8');
     for (const m of x.split(/<(?:\w+:)?(?:featureMember|member)>/).slice(1)) { const t = new RegExp(`<(?:\\w+:)?${ty}>([^<]*)`, 'i').exec(m)?.[1] ?? ''; for (const g of m.matchAll(/<(?:\w+:)?(posList|pos)([^>]*)>([^<]*)</g)) { const v = g[3].trim().split(/\s+/).map(Number), k = n === 'kerb' || n === 'ped' || n === 'wall' ? 3 : v.length === 2 ? 2 : 3, l: L = []; for (let i = 0; i + k <= v.length; i += k) l.push(loc(v[i + 1], v[i])); o[n].push({ t, l }); } }
   }
-  if (zips.size > 9) zips.delete(zips.keys().next().value!); zips.set(no, o); return o;
+  if (zips.size > 5) zips.delete(zips.keys().next().value!); zips.set(no, o); return o;
 }
 /** The files seldom say which items lie on a flyover, so each goes to the road above or below that it runs along. */
 function level(flag: number, l: L): number {
@@ -58,9 +60,9 @@ function level(flag: number, l: L): number {
 }
 const dist2 = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** Drawings, barriers and trees sorted by map square once, each with a margin, so a square looks only at its own. */
-const REACH = 110, sorted = <V,>(l: Iterable<V>, points: (v: V) => P[]) => { const m = new Map<string, V[]>(); for (const v of l) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of points(v)) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } if (a > c) continue; for (let i = Math.floor((a - REACH) / TILE); i <= Math.floor((c + REACH) / TILE); i++) for (let j = Math.floor((b - REACH) / TILE); j <= Math.floor((d + REACH) / TILE); j++) { const k = `${i}_${j}`, q = m.get(k); if (q) q.push(v); else m.set(k, [v]); } } return m; };
+const REACH = 110, sorted = <V,>(l: Iterable<V>, points: (v: V) => P[]) => { const m = new Map<string, V[]>(); for (const v of l) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of points(v)) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } if (a > c) continue; for (let i = Math.floor((a - REACH) / TILE); i <= Math.floor((c + REACH) / TILE); i++) for (let j = Math.floor((b - REACH) / TILE); j <= Math.floor((d + REACH) / TILE); j++) { const k = `${i}_${j}`; if (!WANT.has(k)) continue; const q = m.get(k); if (q) q.push(v); else m.set(k, [v]); } } return m; };
 const flat2 = (c: any): P[] => (typeof c?.[0] === 'number' ? [loc(c[0], c[1])] : (c ?? []).flatMap(flat2)), coords = (g: any): P[] => (!g ? [] : g.geometries ? g.geometries.flatMap(coords) : flat2(g.coordinates));
-const BY = Object.fromEntries(Object.entries(ALL).map(([n, l]) => [n, sorted(l, f => coords(f.geometry))])), TREE = sorted(TREES, t => [[t[0], t[1]]]), BAR = sorted(BARRIERS, l => l);
+const WANT = new Set(keys), BY: Record<string, Map<string, Feature[]>> = {}; for (const n of Object.keys(ALL)) { BY[n] = sorted(ALL[n], f => coords(f.geometry)); delete ALL[n]; } const TREE = sorted(TREES, t => [[t[0], t[1]]]), BAR = sorted(BARRIERS, l => l);
 function build(key: string) {
   const T = Object.fromEntries(Object.entries(BY).map(([n, m]) => [n, m.get(key) ?? []])) as Record<string, Feature[]>;
   const [tx, tz] = key.split('_').map(Number), X = tx * TILE, Z = tz * TILE, inB = (p: P, m = 0) => p[0] >= X - m && p[0] < X + TILE + m && p[1] >= Z - m && p[1] < Z + TILE + m, box = ring([[X - M, Z - M], [X + TILE + M, Z - M], [X + TILE + M, Z + TILE + M], [X - M, Z + TILE + M]]), sq = ring([[X, Z], [X + TILE, Z], [X + TILE, Z + TILE], [X, Z + TILE]]);

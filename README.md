@@ -1,6 +1,6 @@
 # HK Driving Sim
 
-A 3D map of Hong Kong Island and Ap Lei Chau in the browser. It helps a new driver learn the real roads: names, exits, banned turns and confusing junctions.
+An open-world drive through the real roads of Hong Kong Island and Kowloon, in the browser. Streets, signs, signals, trees and building heights come from government maps.
 
 **This is a study aid. On the road, real signs, markings and police directions always come first.** The map data can be out of date or wrong.
 
@@ -47,21 +47,15 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 - **From the Lands Department 1:1000 maps:** building outlines, base and roof levels, kerbs, railings and spot heights.
 - **From OpenStreetMap:** kinds of building, the few buildings outside the map sheets, parks and woods, lane counts, and some missing road names.
 - **Worked out by this project:** road heights between surveyed points, road widths where no kerb is mapped, and the height of 1,289 small buildings with no recorded level.
-- **Generic, not real:** building fronts, shopfronts, pavements, kerbs and where each tree stands. Use the Photo button to see the real place in Google Street View.
-- **Not included:** traffic lights, overhead signs, real lane arrows, other traffic and temporary changes.
+- **From the Transport, Highways, Leisure and Cultural Services and Architectural Services Departments:** road markings, signs, signals, railings, crash barriers and recorded trees.
+- **Generic, not real:** building fronts and shopfronts without photos, paving patterns, other vehicles, people, and signal timing. Use the Photo button to see the real place in Google Street View.
+- **Not included:** temporary changes.
 
-## Adding Kowloon
+## Adding a district
 
-1. In `src/config/areas.ts`, set `enabled: true` on the `kowloon` entry. To add another district, copy an entry and give it a new outline.
-2. Run `npm run data:build`. The downloaded files already cover all of Hong Kong.
-3. Run `npm test`.
-
-This was tried once with the island and Kowloon together. The build finished in about 37 seconds, and 51 of the 53 unit tests of the time passed. The other two need a decision first:
-
-- **The Cross-Harbour Tunnel test** expects no way back, because on the island alone the tunnel is a dead end. With Kowloon it is not, so change that test and the matching tricky-spot text.
-- **One Kowloon flyover** clears the road below by 4.36 m. The test asks for 4.4 m. Check that crossing in `scripts/build-data.ts`. Do not lower the limit.
-
-The Kowloon result was not checked by eye.
+1. In `src/config/areas.ts`, add an entry with an outline and `enabled: true`.
+2. Run `npm run data:build`, `npm run streets:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
+3. Run `npm test` and `npm run test:drive`.
 
 ## Layout
 
@@ -69,7 +63,7 @@ The Kowloon result was not checked by eye.
 
 ## Data credits
 
-Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik.
+Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Barriers and trees: Highways Department, Leisure and Cultural Services Department and Architectural Services Department, through the Common Spatial Data Infrastructure. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik.
 
 ### Real streets and buildings
 
@@ -77,6 +71,9 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 - `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` makes photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`. Add `--bridges` to fetch the footbridges of a sheet.
 - Sheets in use: 11-SW-8D, 10D, 13C, 14B, 15A, 15B, 23D and 15-NW-4A.
 - `npm run trees:fetch` gets the Highways Department's tree records (about 1.3 MB). Run it before `npm run streets:build`.
+- `npm run layers:fetch` gets crash barriers, park and slope trees, sign gantries, street name plates, taxi stands and meters from the government's open map service.
+- `npm run basemap:fetch -- --all` gets the street maps of the whole territory (about 7 GB with those already held). Add `--count` to see how many are missing first.
+- After the ground data changes, run `node src/m4-guide/make-land.mjs` to redraw the land under the flat maps.
 - `npm run trams:build` makes the tram tracks and `npm run stops:build` the bus stops, both from OpenStreetMap. `npm run test:drive` drives for two minutes in each of five places and checks for holes, overlaps and lost surface.
 
 Sources: Open3Dhk (3d.map.gov.hk) and iB1000 Digital Topographic Map, Lands Department; Traffic Aids Drawings (2nd Generation), Transport Department. The Government of the Hong Kong Special Administrative Region owns the intellectual property in this data. Sign artwork: public-domain files on Wikimedia Commons.

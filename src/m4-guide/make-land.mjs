@@ -1,6 +1,6 @@
 /** Draws land.webp, the picture of land, sea and green under the flat maps, from the ground squares. Run again after the map data is rebuilt: node src/m4-guide/make-land.mjs */
 import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { fileURLToPath } from 'node:url'; import sharp from 'sharp';
-const D = 'public/data/t/', X0 = -12, X1 = 22, Z0 = -5, Z1 = 18, W = (X1 - X0) * 100, H = (Z1 - Z0) * 100, SEA = -60; // squares of 500 m; the same numbers are in map2d.ts
+const D = 'public/data/t/', X0 = -12, X1 = 22, Z0 = -20, Z1 = 18, W = (X1 - X0) * 100, H = (Z1 - Z0) * 100, SEA = -60; // squares of 500 m; the same numbers are in map2d.ts
 const px = Buffer.alloc(W * H * 4), LAND = [47, 55, 63], GREEN = [37, 64, 54], PITCH = [44, 82, 66], out = [];
 for (const f of fs.readdirSync(D)) {
   const [tx, tz] = f.slice(0, -4).split('_').map(Number); if (tx < X0 || tx >= X1 || tz < Z0 || tz >= Z1) { out.push(f); continue; }
