@@ -69,7 +69,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 
 - `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed. Then run `npm run lanes:build`, which measures where the kerbs lie so that traffic keeps to the tarmac.
 - `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` and `npm run buildings:open` make photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`. Add `--bridges` to fetch the footbridges of a sheet.
-- Sheets in use: 11-SW-8A, 8B, 8D, 9C, 9D, 10C, 10D, 13C, 14A, 14B, 15A, 15B, 23D and 15-NW-4A.
+- Sheets in use: 11-SE-1D, 6A, 7B, 11-SW-7A, 7B, 8A, 8B, 8D, 9C, 9D, 10C, 10D, 13C, 14A, 14B, 15A, 15B, 23D and 15-NW-4A.
 - `npm run trees:fetch` gets the Highways Department's tree records (about 1.3 MB). Run it before `npm run streets:build`.
 - `npm run layers:fetch` gets crash barriers, park and slope trees, sign gantries, street name plates, taxi stands and meters from the government's open map service.
 - `npm run basemap:fetch -- --all` gets the street maps of the whole territory (about 7 GB with those already held). Add `--count` to see how many are missing first.

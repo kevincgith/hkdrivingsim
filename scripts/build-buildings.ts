@@ -27,10 +27,13 @@ const only = process.argv.slice(2), child = process.env.BUILDINGS_SHARD !== unde
 // The main run finds the squares, then lets a few helpers pack them side by side.
 const squareOf = (m: number[]) => `${Math.floor((m[12] - ORIGIN.e) / BLOCK)}_${Math.floor((m[14] + ORIGIN.n) / BLOCK)}`; const squares = new Map<string, Part[]>(), cover: number[][] = [], tally = new Map<string, number>(); let count = 0;
 const ready = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(s => fs.existsSync(`${dir}/${s}/done`)).map(s => ({ from: `${dir}/${s}`, bridge: dir === INFRA })) : []); let flyovers = 0;
+/** A few models have no place of their own and hold full map coordinates in every corner instead. They get their first corner as their place. */
+function home(o: { m: number[]; prims: any[] }) { const { m, prims } = o; if (Math.abs(m[12]) > 1e5 || !prims.length) return o; const [x, y, z] = prims[0].p; for (const q of prims) for (let i = 0; i < q.p.length; i += 3) { q.p[i] -= x; q.p[i + 1] -= y; q.p[i + 2] -= z; } for (let j = 0; j < 3; j++) m[12 + j] += m[j] * x + m[4 + j] * y + m[8 + j] * z; return o; }
 /** Whether a model carries an elevated road. Those are left out, as the road builder already draws them. */
 function carriesRoad(m: number[], prims: { p: number[]; i: number[] }[]) {
   let all = 0, road = 0; for (const q of prims) { const at = (k: number) => { const [x, y, z] = [q.p[k * 3], q.p[k * 3 + 1], q.p[k * 3 + 2]]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - ORIGIN.e, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14] + ORIGIN.n]; };
     for (let i = 0; i < q.i.length; i += 3) { const [a, b, c] = [at(q.i[i]), at(q.i[i + 1]), at(q.i[i + 2])], A = ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2; if (A <= 0) continue; all += A; const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3; if (map.near(x, z, 14).some(h => { const e = map.edges[h.e]; return e.st === 1 && h.d < e.w / 2 + 1 && Math.abs(map.pose(h.e * 2, h.s).y - y) < 3; })) road += A; } }
+  /* road tunnels are in the same set, and are drawn by the game as well */ if (prims.some(q => q.p.some((_, i) => i % 3 === 0 && m[1] * q.p[i] + m[5] * q.p[i + 1] + m[9] * q.p[i + 2] + m[13] < -8))) return true;
   return all > 0 && road / all > .1;
 }
 /** Parts of a footbridge that reach down to a ground-level road: pillars and stair ends, about one point for each metre. */
@@ -42,13 +45,13 @@ function findPillars(m: number[], prims: { p: number[]; i: number[] }[]) {
 for (const { from, bridge } of [...ready(SRC), ...ready(INFRA)]) {
   const cell = new Map<string, number>();
   for (const f of fs.readdirSync(from).filter(f => f.endsWith('.json.gz'))) {
-    const id = f.slice(0, -8), { m, prims } = JSON.parse(gunzipSync(fs.readFileSync(`${from}/${f}`)).toString()); if (bridge && carriesRoad(m, prims)) { flyovers++; continue; } if (bridge && !child) findPillars(m, prims); count++;
+    const id = f.slice(0, -8), { m, prims } = home(JSON.parse(gunzipSync(fs.readFileSync(`${from}/${f}`)).toString())); if (bridge && carriesRoad(m, prims)) { flyovers++; continue; } if (bridge && !child) findPillars(m, prims); count++;
     const cx = m[12] - ORIGIN.e, cz = m[14] + ORIGIN.n, key = squareOf(m), c = `${Math.floor((m[12] - 836000) / 750)}_${Math.floor((-m[14] - 815000) / 600)}`; if (!bridge) cell.set(c, (cell.get(c) ?? 0) + 1); const seen = tally.get(key) ?? 0; tally.set(key, seen + 1); if (!child || !only.includes(key)) continue;
     let base = 1e9; const all: { t: V[]; img: string; col: number[] | null }[] = []; for (const q of prims) {
       const vs: V[] = []; for (let i = 0; i < q.p.length; i += 3) { const [x, y, z] = [q.p[i], q.p[i + 1], q.p[i + 2]], [a, b, d] = [q.n[i], q.n[i + 1], q.n[i + 2]]; vs.push([m[0] * x + m[4] * y + m[8] * z + cx, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + cz, m[0] * a + m[4] * b + m[8] * d, m[1] * a + m[5] * b + m[9] * d, m[2] * a + m[6] * b + m[10] * d, q.u[i / 3 * 2] ?? 0, q.u[i / 3 * 2 + 1] ?? 0]); }
-      base = Math.min(base, ...vs.map(v => v[1])); const img = q.img < 0 || !q.u.length ? '' : `${from}/${id}_${q.img}.webp`; for (let i = 0; i < q.i.length; i += 3) all.push({ t: [vs[q.i[i]], vs[q.i[i + 1]], vs[q.i[i + 2]]], img, col: q.col });
+      for (const v of vs) base = Math.min(base, v[1]); const img = q.img < 0 || !q.u.length ? '' : `${from}/${id}_${q.img}.webp`; for (let i = 0; i < q.i.length; i += 3) all.push({ t: [vs[q.i[i]], vs[q.i[i + 1]], vs[q.i[i + 2]]], img, col: q.col });
     }
-    if (bridge) base = Math.max(...all.flatMap(q => q.t.map(v => v[1]))); // every part of a footbridge is seen from the street
+    if (bridge) base = all.reduce((m, q) => Math.max(m, q.t[0][1], q.t[1][1], q.t[2][1]), -1e9); // every part of a footbridge is seen from the street
     const groups = new Map<string, { t: V[][]; col: number[] | null }>(); for (const { t, img, col } of all) { const k = img || `c${JSON.stringify(col)}`, g = groups.get(k) ?? { t: [], col }; g.t.push(t); groups.set(k, g); }
     const l = squares.get(key) ?? []; for (const [k, g] of groups) {
       const img = k[0] === 'c' ? '' : k; let W = 1, H = 1; if (img) { const M = await sharp(img).metadata(); W = M.width!; H = M.height!; sizes.set(img, [W, H]); }
