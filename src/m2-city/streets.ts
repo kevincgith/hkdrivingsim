@@ -141,6 +141,8 @@ export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atl
     // On a flyover the post stands on the barrier. Where our deck lies a little to one side of the surveyed one, the post moves with it.
     if (lv && map.out(h) < -.1) { const at = aside(h, x, z); if (!at) continue; [x, z] = at; }
     let y = H(x, z, lv);
+    // Where two decks run into one, the edge of the first may lie in the middle of the second.
+    if (lv && map.near(x, z, 16).some(q => map.edges[q.e].st === 1 && Math.abs(q.y - y) < 2 && map.out(q) < -.6)) continue;
     // A post set well back from the road stands on the hillside there, not at the road's height. One that would stand in open water is left out.
     if (!lv && h.d > map.edges[h.e].w / 2 + 6) { const g = ground(x, z); if (g < 1.15) continue; if (Math.abs(g - y) > 1.5) y = g; }
     const d = Math.hypot(h.x - x, h.z - z) || 1, ax = (h.x - x) / d, az = (h.z - z) / d, A = Math.min(2, d * .5), T = Math.min(map.edges[h.e].w > 6 ? 9 : 6.5, lv ? 9 : Math.min(room(x, z, y), room(x + ax * A, z + az * A, y)) - .3); if (T < 3.2) continue; /* under a flyover a shorter one */ mark(); post(x, z, y - .3, y + 1.2, .1, POST); post(x, z, y + 1.2, y + T, .06, POST);

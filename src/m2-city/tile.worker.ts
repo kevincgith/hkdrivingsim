@@ -24,7 +24,7 @@ export function blocks(m: Mesh, x0: number, z0: number): Mesh {
   for (let k = 0; k < B * B; k++) { if (n[k] === n[k + 1]) continue; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = n[k] * 3; j < n[k + 1] * 3; j++) for (let d = 0; d < 3; d++) { const v = m.p[i[j] * 3 + d]; if (v < lo[d]) lo[d] = v; if (v > hi[d]) hi[d] = v; } s.push(n[k] * 3, (n[k + 1] - n[k]) * 3, ...lo.map((v, d) => (v + hi[d]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); }
   return { ...m, i, s: new Float32Array(s) };
 }
-const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WORN = [126, 122, 117], GRIME = [108, 104, 98], PATCH = [115, 112, 108], GAP = [44, 45, 46], BARE = [176, 174, 167], CAPPED = [190, 188, 181], SHADY = [138, 137, 133], RAIL = [150, 154, 157], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
+const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WORN = [123, 123, 122], GRIME = [106, 105, 102], PATCH = [113, 112, 110], GAP = [44, 45, 46], BARE = [176, 174, 167], CAPPED = [190, 188, 181], SHADY = [138, 137, 133], RAIL = [150, 154, 157], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
 
 /** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
 const STEEP = 2, ROCKY = 13, SEAWALL = [168, 164, 156];
