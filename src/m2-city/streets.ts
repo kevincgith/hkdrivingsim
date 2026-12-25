@@ -7,6 +7,16 @@ export type Atlas = Record<string, [u0: number, v0: number, u1: number, v1: numb
 const UP = [0, 1, 0], ROAD = [120, 122, 125], PAVE = [186, 180, 172], KERB = [198, 196, 190], VERGE = [104, 132, 84], CONCRETE = [172, 172, 168], WHITE = [226, 228, 226], YELLOW = [232, 180, 38], TACTILE = [255, 226, 96], STEEL = [150, 153, 156], POST = [112, 116, 118], DARK = [34, 36, 38], ROCK = [176, 174, 168], GROOVE = [96, 96, 94], K = .13;
 type P = [number, number];
 export interface Out { c: Buf; s: Buf; w: Buf; m: Buf; f: Buf; g: Buf; q: Buf; n: Buf; l0: Buf; l1: Buf }
+/** Survey pieces rarely meet exactly, which leaves notches of 10 or 20 cm in a kerb. A tight cluster of corners in an otherwise straight run becomes one point. The rule looks only
+ * at the corners nearby and works the same in both directions, so a road and the pavement beside it still share their edge. Points on the square's border stay. */
+export function calm(l: number[]): number[] {
+  const p: P[] = []; let a = 0, b = 0; for (let i = 0; i < l.length; i += 2) { a += l[i]; b += l[i + 1]; p.push([a, b]); } if (p.length > 2 && p[0][0] === a && p[0][1] === b) p.pop(); const n = p.length; if (n < 6) return l;
+  const gap = (i: number) => { const u = p[i % n], v = p[(i + 1) % n]; return Math.hypot(v[0] - u[0], v[1] - u[1]); }, start = p.findIndex((_, i) => gap(i) > 80); if (start < 0) return l; const out: P[] = []; let same = true;
+  for (let k = start + 1; k <= start + n;) { let e = k; while (e < start + n && gap(e) < 35) e++; const c = p[k % n], d = p[e % n], q: P[] = []; for (let i = k; i <= e; i++) q.push(p[i % n]);
+    const u = p[(k - 1) % n], v = p[(e + 1) % n], ax = c[0] - u[0], az = c[1] - u[1], bx = v[0] - d[0], bz = v[1] - d[1], A = Math.hypot(ax, az), B = Math.hypot(bx, bz);
+    if (e > k && A > 80 && B > 80 && (ax * bx + az * bz) / (A * B) > .9 && Math.hypot(d[0] - c[0], d[1] - c[1]) < 60 && q.every(w => w[0] > 0 && w[1] > 0 && w[0] < TILE * 100 && w[1] < TILE * 100)) { out.push([Math.round((c[0] + d[0]) / 2), Math.round((c[1] + d[1]) / 2)]); same = false; } else out.push(...q); k = e + 1; }
+  if (same || out.length < 3) return l; const r: number[] = []; let x = 0, z = 0; for (const w of out) { r.push(w[0] - x, w[1] - z); [x, z] = w; } return r;
+}
 export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atlas, stops: number[], map: RoadMap, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, o: Out, board?: BoardFile, held: (x: number, z: number) => boolean = () => true): { tr: Float32Array; sig: Float32Array; bays: Float32Array; foot: Float32Array; solid: number[] } {
   const X = tx * TILE, Z = tz * TILE, un = (l: number[]): P[] => { const r: P[] = []; let a = 0, b = 0; for (let i = 0; i < l.length; i += 2) { a += l[i]; b += l[i + 1]; r.push([X + a / 100, Z + b / 100]); } return r; };
   // Most points are asked about several times, so street heights are remembered. A quick look per 10 m patch also tells where there is no flyover or tunnel at all.
