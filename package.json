@@ -33,6 +33,7 @@
     "trams:build": "tsx scripts/build-trams.ts",
     "stops:build": "tsx scripts/build-stops.ts",
     "routes:build": "tsx scripts/build-routes.ts",
+    "places:build": "tsx scripts/build-places.ts",
     "taxis:build": "tsx scripts/build-taxis.ts",
     "streets:build": "tsx scripts/build-streets.ts",
     "lanes:build": "tsx scripts/build-lanes.ts",

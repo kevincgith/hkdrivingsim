@@ -66,7 +66,10 @@ function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: numb
 /** Flats, glass, offices, shops, old walk-ups, housing estates. */
 export const STYLES = 6;
 function buildings(d: Int16Array, x0: number, z0: number, hs: Int16Array, N: number) {
-  const level = new Heights(map), ground = (x: number, z: number) => { const h = map.near(x, z, 24).find(h => { const e = map.edges[h.e]; return e.st === 0 && h.d - e.w / 2 < 12; }), y = h ? level.at(x, z) + .12 : NaN; if (!isNaN(y)) return y; const i = Math.round((x - x0) / TERRAIN_STEP), j = Math.round((z - z0) / TERRAIN_STEP), v = i >= 0 && j >= 0 && i < N && j < N ? hs[j * N + i] : HOLE; return v === HOLE || v === SEA ? NaN : v / 20; };
+  const level = new Heights(map), ground = (x: number, z: number) => {
+    const i = Math.round((x - x0) / TERRAIN_STEP), j = Math.round((z - z0) / TERRAIN_STEP), v = i >= 0 && j >= 0 && i < N && j < N ? hs[j * N + i] : HOLE, soil = v === HOLE || v === SEA ? NaN : v / 20; let far = 1e9; for (const h of map.near(x, z, 38)) { const e = map.edges[h.e]; if (e.st === 0) far = Math.min(far, h.d - e.w / 2); }
+    const y = far < 26 ? level.at(x, z) + .12 : NaN; if (isNaN(y)) return soil; return far < 12 || isNaN(soil) ? y : Math.abs(y - soil) < 2.5 ? Math.max(y, soil) : soil; // paving reaches some way back from the kerb at the road's height
+  };
   // The other four sets, one for each 250 m block, stand where Lands Department models exist, and are hidden once those have loaded.
   const sets = [0, 1, 2, 3, 4].map(() => Array.from({ length: STYLES }, () => new Buf())); let B = sets[0]; let k = 0, seed = 0;
   const PAL = [[232, 224, 210], [214, 220, 222], [236, 222, 196], [226, 212, 206], [212, 220, 206], [240, 236, 228], [222, 202, 182], [206, 214, 224], [228, 206, 190], [226, 184, 168], [182, 204, 196], [238, 222, 184], [176, 192, 212], [206, 176, 158], [244, 243, 238], [198, 186, 172]], OLD = [[214, 204, 184], [196, 200, 192], [220, 196, 180], [206, 208, 204], [190, 180, 160], [214, 212, 196], [188, 200, 204], [168, 190, 176], [222, 178, 158], [226, 212, 172], [160, 152, 142], [232, 230, 222], [170, 182, 198]], ACCENT = [[176, 112, 92], [104, 138, 150], [190, 168, 134], [128, 146, 122], [150, 132, 124], [96, 110, 134]], TINT = [[214, 228, 236], [196, 214, 220], [222, 230, 226], [186, 204, 222]];
@@ -232,6 +235,12 @@ function walls(d: Int16Array, x0: number, z0: number, pave: Uint8Array) {
   return o;
 }
 
+/** Building outlines for the maps: height, number of corners, then the corners. Very small ones and needless corners are left out. */
+function prints(d: Int16Array, x0: number, z0: number) {
+  const o: number[] = []; for (let k = 0; k < d.length;) { const lo = d[k++] / 10, hi = d[k++] / 10; k++; const nr = d[k++]; for (let r = 0; r < nr; r++) { const n = d[k++], q: number[][] = []; for (let i = 0; i < n; i++) { const p = [x0 + d[k++] / 10, z0 + d[k++] / 10], l = q[q.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) q.push(p); } if (!r && q.length > 2 && Math.abs(ShapeUtils.area(q.map(p => new Vector2(p[0], p[1])))) > 60) o.push(hi - lo, q.length, ...q.flat()); } }
+  return new Float32Array(o);
+}
+
 self.onmessage = async (ev: MessageEvent) => {
   const q = ev.data;
   if (q.init) {
@@ -243,7 +252,7 @@ self.onmessage = async (ev: MessageEvent) => {
   try {
     const r = await get(`${base}t/${q.key}.bin`); if (!r.ok) throw new Error(String(r.status)); const b = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const [N, L] = new Int32Array(b, 0, 2), hs = new Int16Array(b, 8, N * N), bd = new Int16Array(b.slice(8 + N * N * 2, 8 + N * N * 2 + L * 2)), land = new Uint8Array(b, 8 + N * N * 2 + L * 2, N * N), cv = land.map(v => (v === 4 ? 0 : v)) /* only the ground colour tells yards from paving */, [tx, tz] = q.key.split('_').map(Number);
-    const D: StreetFile | null = real.has(q.key) ? await get(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, solid: posts, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE, own), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const blds = Object.fromEntries(buildings(bd, tx * TILE, tz * TILE, hs, N).map((m, i) => ['b' + i, m])); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, land, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, land, N, tx * TILE, tz * TILE, 4), ...blds, ...st, tr: tr0, hs: hs.slice() }; const pave = paving(D); o.pave = pave as any; o.solid = new Float32Array(posts.concat(walls(bd, tx * TILE, tz * TILE, pave)));
+    const D: StreetFile | null = real.has(q.key) ? await get(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, solid: posts, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE, own), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const blds = Object.fromEntries(buildings(bd, tx * TILE, tz * TILE, hs, N).map((m, i) => ['b' + i, m])); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, land, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, land, N, tx * TILE, tz * TILE, 4), ...blds, ...st, tr: tr0, hs: hs.slice() }; const pave = paving(D); o.pave = pave as any; o.fp = prints(bd, tx * TILE, tz * TILE); o.solid = new Float32Array(posts.concat(walls(bd, tx * TILE, tz * TILE, pave)));
     if (map.edges.some(e => e.st === 2 && (byTile.get(q.key) ?? []).includes(e.i))) { const t = o.t as Mesh; t.i = sweep(map, t.p, t.i); }
     for (const k of ['t', 'm', 'w', 'r', 'c', 'x', 'f', 'g']) o[k] = blocks(o[k] as Mesh, tx * TILE, tz * TILE);
     const tr: ArrayBuffer[] = []; for (const v of Object.values(o)) if (v instanceof Int16Array || v instanceof Float32Array || (v as any) instanceof Uint8Array) tr.push((v as Float32Array).buffer as ArrayBuffer); else for (const a of Object.values(v)) tr.push(a.buffer as ArrayBuffer);

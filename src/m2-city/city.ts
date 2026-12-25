@@ -5,8 +5,11 @@ import type { RoadMap } from '../m1-data/graph';
 import { BLOCK, Real } from './real'; import { water } from './water'; import { Far } from './far';
 import { get } from './store'; import type { Mesh as Raw } from './tile.worker';
 
-interface Square { group: THREE.Group; near: THREE.Object3D; far: THREE.Object3D; marks: THREE.Object3D; bld: THREE.Group; plain: THREE.Group[]; trees: THREE.Group; walk: THREE.Object3D; kit: THREE.Group; sig: Float32Array; bays: Float32Array; foot: Float32Array[]; hs: Int16Array; pave: Uint8Array; cx: number; cz: number; board?: { mesh: THREE.Mesh; key: string; on: boolean } }
+/** A building's outline on the maps: height, corners, middle and size. */
+export interface Print { h: number; q: Float32Array; x: number; z: number; r: number }
+interface Square { group: THREE.Group; near: THREE.Object3D; far: THREE.Object3D; marks: THREE.Object3D; bld: THREE.Group; plain: THREE.Group[]; trees: THREE.Group; walk: THREE.Object3D; kit: THREE.Group; sig: Float32Array; bays: Float32Array; foot: Float32Array[]; hs: Int16Array; prints: Print[]; pave: Uint8Array; cx: number; cz: number; board?: { mesh: THREE.Mesh; key: string; on: boolean } }
 /** Streams map squares around a moving point and drops the ones left behind. */
+const outlines = (f: Float32Array) => { const o: Print[] = []; for (let i = 0; i < f.length;) { const h = f[i++], n = f[i++], q = f.subarray(i, i += n * 2); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let k = 0; k < q.length; k += 2) { a = Math.min(a, q[k]); c = Math.max(c, q[k]); b = Math.min(b, q[k + 1]); d = Math.max(d, q[k + 1]); } o.push({ h, q, x: (a + c) / 2, z: (b + d) / 2, r: Math.hypot(c - a, d - b) / 2 }); } return o; };
 export class City {
   group = new THREE.Group(); squares = new Map<string, Square>(); private wait = new Set<string>(); private missing = new Set<string>();
   private workers = [0, 1].map(() => new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' })); private turn = 0; private mats; private sea: THREE.Mesh; real: Real; private ready: Promise<void>;
@@ -82,7 +85,7 @@ export class City {
       L.forEach((i, j) => { const W = d.tr[i * 6 + 3] / (palm ? 4.6 : 5.8), H = d.tr[i * 6 + 4] / (palm ? 8 : 7.2), T = palm ? Math.max(.7, H * .8) : Math.sqrt(W * H); o.setMatrixAt(j, M.compose(new THREE.Vector3(d.tr[i * 6], d.tr[i * 6 + 1], d.tr[i * 6 + 2]), q.setFromAxisAngle(Y, i * 2.4), k ? new THREE.Vector3(T, H, T) : new THREE.Vector3(W, H, W))); if (!k) o.setColorAt(j, new THREE.Color().setHSL(.24 + (i % 7) * .01, .2 + (i % 3) * .06, .52 + (i % 5) * .05)); });
       o.computeBoundingSphere(); o.castShadow = !k; o.userData.trunk = !!k && !palm; o.userData.palm = palm; trees.add(o); } });
     group.add(bld, ...plain, trees, kit); if (d.f.i.length) split(d.f, this.mats.f, true, kit); if (d.g.i.length) split(d.g, this.mats.g, true, kit); if (d.q.i.length) mk(d.q, this.mats.q, false, kit); for (const k of [0, 1]) if (d['l' + k].i.length) mk(d['l' + k], this.mats.l[k], false, kit).userData.light = k;
-    const s: Square = { group, near: split(d.t, this.mats.t), far: mk(d.t2, this.mats.t), marks: split(d.m, this.mats.m), walk: split(d.w, this.mats.w), bld, plain, trees, kit, sig: d.sig, bays: d.bays, foot: ((f: Float32Array) => { const o: Float32Array[] = []; for (let i = 0; i < f.length; i += f[i] + 1) o.push(f.subarray(i + 1, i + 1 + f[i])); return o; })(d.foot), hs: d.hs, pave: d.pave, cx: (x + .5) * TILE, cz: (z + .5) * TILE }; split(d.r, this.mats.r, true); if (d.c.i.length) split(d.c, this.mats.c, true);
+    const s: Square = { group, near: split(d.t, this.mats.t), far: mk(d.t2, this.mats.t), marks: split(d.m, this.mats.m), walk: split(d.w, this.mats.w), bld, plain, trees, kit, sig: d.sig, bays: d.bays, foot: ((f: Float32Array) => { const o: Float32Array[] = []; for (let i = 0; i < f.length; i += f[i] + 1) o.push(f.subarray(i + 1, i + 1 + f[i])); return o; })(d.foot), hs: d.hs, prints: outlines(d.fp), pave: d.pave, cx: (x + .5) * TILE, cz: (z + .5) * TILE }; split(d.r, this.mats.r, true); if (d.c.i.length) split(d.c, this.mats.c, true);
     if (d.x.i.length) split(d.x, this.mats.x, true); if (d.n.i.length) { const mesh = mk(d.n, this.mats.g, false, kit); mesh.visible = false; s.board = { mesh, key: d.key, on: false }; }
     // Tree trunks are solid too.
     const trunks: number[] = [...d.solid]; for (let i = 0; i < n; i++) { const [u, y, v] = [d.tr[i * 6], d.tr[i * 6 + 1], d.tr[i * 6 + 2]]; if (this.paved(d.pave, u - x * TILE, v - z * TILE) !== 1) trunks.push(u, v, u, v, y - 1, y + 3); } this.solids.add(d.key, new Float32Array(trunks));
@@ -97,6 +100,8 @@ export class City {
     for (const [k, s] of this.squares) { if (Math.hypot(s.cx - x, s.cz - z) > R + 700) { this.shut(s); s.group.traverse(c => { if (c instanceof THREE.InstancedMesh) c.dispose(); else if (c instanceof THREE.Mesh) c.geometry.dispose(); }); this.group.remove(s.group); this.squares.delete(k); this.solids.remove(k); } else this.lod(s, x, z); } this.far.cut(this.squares.keys());
     void this.ready.then(() => this.pump());
   }
+  /** Building outlines of the loaded squares around a point. */
+  *prints(x: number, z: number, r: number) { for (const s of this.squares.values()) if (Math.abs(s.cx - x) < r + TILE / 2 && Math.abs(s.cz - z) < r + TILE / 2) yield s.prints; }
   /** Walls, railings, posts and trunks of the squares loaded now. */ solids = new Solids();
   private paved(m: Uint8Array, u: number, v: number) { const n = Math.sqrt(m.length); return m[Math.max(0, Math.min(n - 1, Math.floor(v / TILE * n))) * n + Math.max(0, Math.min(n - 1, Math.floor(u / TILE * n)))]; }
   /** Height of whatever is drawn at street level here: the road, the raised pavement, or the land. Null over water. */
