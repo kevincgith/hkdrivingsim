@@ -7,6 +7,10 @@ export interface Index { unit: number; cover: number[][]; tiles: Record<string, 
 const LIFT = (m: THREE.MeshLambertMaterial) => { const up = (v: string) => `${v} = pow( ${v}, vec3( .74 ) );`; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${up('diffuseColor.rgb')}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = emissive * ${'pow( texture2D( emissiveMap, vEmissiveMapUv ).rgb, vec3( .74 ) )'};`); }; return m; };
 /** Blocks closer than this are loaded. */
 const FAR = 380;
+const NONE = new Uint8Array(0);
+/** Shapes are kept only by the graphics card: once it has them, the page's own copy is let go. */
+function gone(this: THREE.BufferAttribute) { (this as { array: unknown }).array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); }
+export function slim(g: THREE.BufferGeometry) { for (const k in g.attributes) (g.attributes[k] as THREE.BufferAttribute).onUpload(gone); g.index?.onUpload(gone); }
 /** Blocks closer than this get full-size photos. */
 const NEAR = 150;
 export class Real {
@@ -17,9 +21,11 @@ export class Real {
   /** Devices without compressed pictures (iPhones) get smaller ones, and smaller still in squares with many, to stay near 120 MB. */
   private picture(url: string, many: boolean, half = true): Promise<THREE.Texture> { const S = many ? 512 : 1024;
     if (!this.bc) return get(url).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); }).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', resizeWidth: S, resizeQuality: 'medium' })).then(b => { const t = new THREE.Texture(b); t.onUpdate = () => b.close(); return t; });
-    if (!this.workers.length) for (let k = 0; k < Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); k++) { const w = new Worker(new URL('./pictures.worker.ts', import.meta.url), { type: 'module' }); this.workers.push(w); w.onmessage = e => { const a = this.asks.get(e.data.id)!; this.asks.delete(e.data.id); if (e.data.error) return a[1](new Error(e.data.error)); const m = e.data.mips, t = new THREE.CompressedTexture(m, m[0].width, m[0].height, THREE.RGB_S3TC_DXT1_Format); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; a[0](t); }; }
+    if (!this.workers.length) for (let k = 0; k < Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); k++) { const w = new Worker(new URL('./pictures.worker.ts', import.meta.url), { type: 'module' }); this.workers.push(w); w.onmessage = e => { const a = this.asks.get(e.data.id)!; this.asks.delete(e.data.id); this.rest(); if (e.data.error) return a[1](new Error(e.data.error)); const m = e.data.mips, t = new THREE.CompressedTexture(m, m[0].width, m[0].height, THREE.RGB_S3TC_DXT1_Format); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.onUpdate = () => { for (const l of t.mipmaps as { data: Uint8Array }[]) l.data = NONE; t.onUpdate = null; }; a[0](t); }; }
     return new Promise((ok, no) => { this.asks.set(++this.n, [ok, no]); this.workers[this.n % this.workers.length].postMessage({ id: this.n, url, half }); });
   }
+  /** Helpers with nothing to do for a while are closed, which gives back their memory. */
+  private nap = 0; private rest() { clearTimeout(this.nap); this.nap = window.setTimeout(() => { if (this.asks.size) return this.rest(); for (const w of this.workers) w.terminate(); this.workers = []; }, 12000); }
   /** Squares being fetched, plus those still to come. */
   get busy() { return this.wait.size + (this.index ? Object.keys(this.index.tiles).filter(k => !this.loaded.has(k) && !this.failed.has(k) && !this.wait.has(k) && this.dist(k) < FAR).length : 0); }
   private dist(k: string, x = this.x, z = this.z) { const [a, b] = k.split('_').map(Number); return Math.hypot(Math.max(a * BLOCK - x, 0, x - (a + 1) * BLOCK), Math.max(b * BLOCK - z, 0, z - (b + 1) * BLOCK)); }
@@ -34,7 +40,7 @@ export class Real {
     const head = new Int32Array(b, 0, 1 + n * 2), g = new THREE.Group(), [tx, tz] = k.split('_').map(Number); let o = head.byteLength;
     for (let i = 0; i < n; i++) {
       const nv = head[1 + i * 2], ni = head[2 + i * 2], t = this.dress(pics[i]);
-      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Int16Array(b, o, nv * 4), 4)); o += nv * 8; G.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, o, nv * 2), 2, true)); o += nv * 4; G.setIndex(new THREE.BufferAttribute(new Uint32Array(b, o, ni), 1)); o += ni * 4; G.computeBoundingSphere();
+      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Int16Array(b, o, nv * 4), 4)); o += nv * 8; G.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, o, nv * 2), 2, true)); o += nv * 4; G.setIndex(new THREE.BufferAttribute(new Uint32Array(b, o, ni), 1)); o += ni * 4; G.computeBoundingSphere(); slim(G);
       // The photos already hold daylight and shade, so they are lit more evenly than the drawn city.
       const m = new THREE.Mesh(G, LIFT(new THREE.MeshLambertMaterial({ flatShading: true, map: t, side: THREE.DoubleSide, emissiveMap: t, emissive: 0x6a6a6a }))); m.castShadow = m.receiveShadow = true; g.add(m);
       // One picture a frame goes to the graphics card, so new blocks do not cause a jerk.

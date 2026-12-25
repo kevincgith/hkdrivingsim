@@ -10,6 +10,8 @@ export interface Name { en: string; zh: string }
 
 /** Metres between the cross-sections in lanes.bin. */
 export const SPAN = 6;
+/** Scratch space for near(). It never holds as many roads as this: the widest search, 1200 m, is allowed all of them. */
+const MOST = 65536, EDGE = new Int32Array(MOST), SEG = new Int32Array(MOST), ORDER = new Int32Array(MOST), DIST = new Float64Array(MOST), PART = new Float64Array(MOST);
 const CELL = 40, key = (i: number, j: number) => (i + 2048) * 4096 + j + 2048;
 
 export class RoadMap {
@@ -91,20 +93,24 @@ export class RoadMap {
 
   /** Roads within r metres, nearest first. With y given, roads on another level are left out. */
   near(x: number, z: number, r: number, y?: number, dy = 3.2): Hit[] {
-    // This runs millions of times while the map is built, so far segments are thrown out before anything is allocated.
-    const best: Hit[] = [], far = r * r * (1 + 1e-9) + 1e-9, i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+    // This runs millions of times while the map is built. Far segments are thrown out first, and candidates are kept in fixed arrays, so only the answers themselves take new memory.
+    const far = r * r * (1 + 1e-9) + 1e-9, i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL); let n = 0;
     for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const cell = this.grid.get(key(i, j)); if (!cell) continue;
       for (let c = 0; c < cell.length; c++) {
-        const v = cell[c], k = v % 1024, ei = (v - k) / 1024, e = this.edges[ei], p = e.pts, m = k * 3, ax = p[m - 3], az = p[m - 1], dx = p[m] - ax, dz = p[m + 2] - az, L = dx * dx + dz * dz;
-        let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const hx = ax + dx * t, hz = az + dz * t, ux = x - hx, uz = z - hz; if (ux * ux + uz * uz > far) continue;
+        const v = cell[c], k = v % 1024, ei = (v - k) / 1024, p = this.edges[ei].pts, m = k * 3, ax = p[m - 3], az = p[m - 1], dx = p[m] - ax, dz = p[m + 2] - az, L = dx * dx + dz * dz;
+        let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ux = x - (ax + dx * t), uz = z - (az + dz * t); if (ux * ux + uz * uz > far) continue;
         const d = Math.hypot(ux, uz); if (d > r) continue;
-        const hy = p[m - 2] + (p[m + 1] - p[m - 2]) * t; if (y !== undefined && Math.abs(hy - y) > dy) continue;
-        let o = 0; while (o < best.length && best[o].e !== ei) o++; if (o < best.length && d >= best[o].d) continue;
-        best[o] = { e: ei, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, d, side: Math.sign(dx * (z - az) - dz * (x - ax)) || 1, y: hy, x: hx, z: hz };
+        if (y !== undefined && Math.abs(p[m - 2] + (p[m + 1] - p[m - 2]) * t - y) > dy) continue;
+        let o = 0; while (o < n && EDGE[o] !== ei) o++; if (o < n ? d >= DIST[o] : n === EDGE.length) continue; if (o === n) n++;
+        EDGE[o] = ei; SEG[o] = k; DIST[o] = d; PART[o] = t;
       }
     }
-    return best.length > 1 ? best.sort((a, b) => a.d - b.d) : best;
+    // Nearest first; equal ones stay in the order they were found.
+    for (let a = 0; a < n; a++) { let b = a; while (b > 0 && DIST[ORDER[b - 1]] > DIST[a]) { ORDER[b] = ORDER[b - 1]; b--; } ORDER[b] = a; }
+    const out: Hit[] = new Array(n);
+    for (let a = 0; a < n; a++) { const o = ORDER[a], ei = EDGE[o], k = SEG[o], t = PART[o], e = this.edges[ei], p = e.pts, m = k * 3, ax = p[m - 3], az = p[m - 1], dx = p[m] - ax, dz = p[m + 2] - az; out[a] = { e: ei, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, d: DIST[o], side: Math.sign(dx * (z - az) - dz * (x - ax)) || 1, y: p[m - 2] + (p[m + 1] - p[m - 2]) * t, x: ax + dx * t, z: az + dz * t }; }
+    return out;
   }
   nearest(x: number, z: number, y?: number, ok: (e: Edge) => boolean = () => true): Hit | undefined { for (const r of [15, 60, 250, 1200]) { const h = this.near(x, z, r, y).find(q => ok(this.edges[q.e])); if (h) return h; } }
 }
