@@ -43,6 +43,7 @@
     "streets:build": "tsx scripts/build-streets.ts",
     "lanes:build": "tsx scripts/build-lanes.ts",
     "signs:build": "tsx scripts/build-signs.ts",
+    "letters:build": "tsx scripts/letters.ts",
     "people:build": "tsx scripts/build-people.ts",
     "boards:build": "tsx scripts/build-boards.ts",
     "buildings:fetch": "tsx scripts/fetch-buildings.ts",
