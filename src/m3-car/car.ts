@@ -1,4 +1,4 @@
-import type { Dir, Hit, RoadMap } from '../m1-data/graph'; import { BREAK, type Touch, type World } from './solid';
+import type { Dir, Hit, RoadMap } from '../m1-data/graph'; import type { Mark } from './dents'; import { BREAK, type Touch, type World } from './solid';
 export interface Input { gas: number; brake: number; steer: number } // steer: -1 left, 1 right
 /** Highest speed the car is allowed, top speed in reverse, distance between the axles, and tyre radius. */
 export const CAP = 130 / 3.6, REVERSE = 15 / 3.6, BASE = 2.6, TYRE = .322;
@@ -23,7 +23,7 @@ export class Car {
   get dir(): Dir { const p = this.map.pose(this.edge * 2, this.s); return this.edge * 2 + (p.fx * this.fx + p.fz * this.fz >= 0 ? 0 : 1); }
   /** Distance travelled along the current direction. */
   get along() { return this.dir & 1 ? this.map.edges[this.edge].len - this.s : this.s; }
-  place(d: Dir, s: number) { const p = this.map.lanePose(d, s); this.x = p.x; this.y = p.y; this.z = p.z; this.h = Math.atan2(p.fx, -p.fz); this.still(); this.steer = 0; this.roll = this.dive = this.heave = this.rollV = this.diveV = this.heaveV = 0; this.off = false; this.edge = d >> 1; this.s = d & 1 ? this.map.edges[d >> 1].len - s : s; this.pitch = Math.atan(p.slope); this.side = 0; }
+  place(d: Dir, s: number) { this.marks = []; this.wear = 0; this.mended++; const p = this.map.lanePose(d, s); this.x = p.x; this.y = p.y; this.z = p.z; this.h = Math.atan2(p.fx, -p.fz); this.still(); this.steer = 0; this.roll = this.dive = this.heave = this.rollV = this.diveV = this.heaveV = 0; this.off = false; this.edge = d >> 1; this.s = d & 1 ? this.map.edges[d >> 1].len - s : s; this.pitch = Math.atan(p.slope); this.side = 0; }
   /** Back to the closest road a private car may use, facing the legal way. */
   reset(x = this.x, z = this.z, y: number | undefined = this.y) { const ok = (e: { i: number }) => this.map.open(e.i * 2) || this.map.open(e.i * 2 + 1); const any = this.map.nearest(x, z, undefined, ok), same = this.map.nearest(x, z, y, ok), n = same && any && same.d < any.d + 60 ? same : any; /* the same height counts only close by */ if (!n) return; const p = this.map.pose(n.e * 2, n.s), fwd = p.fx * this.fx + p.fz * this.fz >= 0; let d = n.e * 2 + (fwd ? 0 : 1); if (!this.map.open(d)) d ^= 1; const L = this.map.edges[n.e].len, s = d & 1 ? L - n.s : n.s; this.place(d, Math.max(Math.min(2, L / 2), Math.min(L - Math.min(2, L / 2), s))); }
   private still() { this.v = this.last = this.u = this.r = this.ax = this.ay = this.gas = this.brake = 0; this.gear = 1; this.reversing = false; this.spin = 0; }
@@ -67,15 +67,18 @@ export class Car {
     const e = 1 - Math.exp(-dt * 12), ax = (nv - v) / dt; this.ax += (Math.max(-10, Math.min(6, ax)) - this.ax) * e; this.ay += (Math.max(-11, Math.min(11, ay)) - this.ay) * e; const spring = (x: number, w: number, to: number, f: number, c: number) => w + ((to - x) * f * f - 2 * c * f * w) * dt;
     this.rollV = spring(this.roll, this.rollV, -this.ay * .0062, 11, .42); this.roll += this.rollV * dt; this.diveV = spring(this.dive, this.diveV, this.ax * .0042, 10, .38); this.dive += this.diveV * dt; this.heaveV = spring(this.heave, this.heaveV, 0, 12, .35); this.heave = Math.max(-.06, Math.min(.06, this.heave + this.heaveV * dt));
   }
+  /** Hits not yet shown on the body, and how battered the car is: 0 is new, from about 0.7 it smokes. It never drives worse for it. Being put back on a road repairs it. */ marks: Mark[] = []; wear = 0; mended = 0;
+  /** Notes a hit at a place on the body, `x` to the right and `f` ahead, from something that lies towards n. */
+  mark(x: number, f: number, nx: number, nz: number, hard: number) { if (hard < 1.1 || this.marks.length > 8) return; this.marks.push({ x, f, nx: nz * this.fx - nx * this.fz, nf: nx * this.fx + nz * this.fz, hard }); this.wear = Math.min(1.6, this.wear + hard * hard / 420); }
   /** The hardest contact since the sound last asked, in m/s. */ thud = 0;
   /** Contact with a kerb or wall that lies towards n. The speed into it is lost, rubbing costs a share of it more, and the nose is turned along it so that the car slides on. */
-  private rub(nx: number, nz: number, dt: number) {
-    const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * Math.max(0, into - .5) / (s || 1)); vx *= t; vz *= t; if (into > .8) { this.heaveV += Math.min(.35, into * .08); this.thud = Math.max(this.thud, into); } }
+  private rub(nx: number, nz: number, dt: number, a?: number) {
+    const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * Math.max(0, into - .5) / (s || 1)); vx *= t; vz *= t; if (into > .8) { this.heaveV += Math.min(.35, into * .08); this.thud = Math.max(this.thud, into); { const l = nz * fx - nx * fz, f = nx * fx + nz * fz; this.mark(l * .86, (a ?? Math.sign(f) * 1.22) + f * .84, nx, nz, into); } } }
     const f = Math.max(0, 1 - .22 * dt), out = fx * nx + fz * nz; this.v = (vx * fx + vz * fz) * f; this.u = (vz * fx - vx * fz) * f; if (out * Math.sign(this.v || 1) > 0) { const side = Math.sign(fx * nz - fz * nx) || 1; this.r = 0; this.h = wrap(this.h - side * Math.min(Math.asin(Math.min(1, Math.abs(out))), dt * (.4 + Math.min(2.2, Math.abs(this.v) * .5))) * Math.sign(this.v || 1)); }
   }
-  /** Knock against another vehicle that lies towards n and moves that way at `other` m/s. The speed into it goes, with a slight bounce, scraping along costs some more, and the nose is turned to slide past unless the two are square on and in line; `aside` is how far the other vehicle's middle lies to the right. Returns how hard it was in m/s. */
-  bump(nx: number, nz: number, other: number, dt: number, aside = 0) {
-    const { fx, fz } = this, out = fx * nx + fz * nz; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz - other; if (into <= 0) return 0; const back = into * (into > 1 ? 1.12 : 1); vx -= nx * back; vz -= nz * back;
+  /** Knock against another vehicle that lies towards n and moves that way at `other` m/s. The speed into it goes, with a slight bounce, scraping along costs some more, and the nose is turned to slide past unless the two are square on and in line; `aside` is how far the other vehicle's middle lies to the right, and `share` how much of the blow the car takes; a lighter vehicle gives way. Returns how hard it was in m/s. */
+  bump(nx: number, nz: number, other: number, dt: number, aside = 0, share = 1) {
+    const { fx, fz } = this, out = fx * nx + fz * nz; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz - other; if (into <= 0) return 0; const back = into * (into > 1 ? 1.12 : 1) * share; vx -= nx * back; vz -= nz * back;
     const tx = -nz, tz = nx, along = vx * tx + vz * tz, drag = Math.min(Math.abs(along), into * .2 + .8 * dt) * Math.sign(along); vx -= tx * drag; vz -= tz * drag; const was = this.v, held = this.knock > 0; this.knock = .15; this.v = vx * fx + vz * fz; if (Math.abs(out) < .97 && Math.abs(along) > 1) this.v += (Math.sign(this.v || 1) * Math.hypot(vx, vz) - this.v) * .5; if (held && Math.abs(out) < .97) this.v = was + (this.v - was) * Math.min(1, dt * 5); /* already sliding: being pushed off along the contact each step does the rest */ this.u = vz * fx - vx * fz; const right = fx * nz - fz * nx, side = Math.abs(out) > .97 ? (Math.abs(aside) > .7 ? Math.sign(aside) : 0) : Math.sign(right);
     const turn = dt * (.7 + Math.min(1.6, Math.abs(this.v) * .4)), way = -side * Math.sign(out); this.r = 0; this.h = wrap(this.h + way * Math.min(Math.asin(Math.min(1, Math.abs(out))), turn)); if (into > .8) this.spin = way * Math.min(2, into * .25);
     if (into > .8) { this.thud = Math.max(this.thud, into); const k = Math.min(1, into / 8); this.diveV -= out * k * .5; this.rollV += (fx * nz - fz * nx) * k * .6; this.heaveV += k * .2; } this.last = this.v; return into;
@@ -84,12 +87,12 @@ export class Car {
   /** Breaks what was hit if the hit is hard enough. The car keeps going and loses only the energy that took. */
   private smash(t: Touch): boolean {
     const { fx, fz } = this, B = BREAK[t.thing!.kind], loose = t.thing!.loose; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = Math.max(0, vx * t.x + vz * t.z); if (!loose && into < B.hold && this.push < .6) return false;
-    this.world!.smash!(t, vx, vz, into); this.push = 0; const lost = into - Math.max(into * .4, Math.sqrt(Math.max(0, into * into - B.cost * (loose ? .4 : 1)))); vx -= t.x * lost; vz -= t.z * lost; this.v = vx * fx + vz * fz; this.u = (vz * fx - vx * fz) * .8;
-    const right = fx * t.z - fz * t.x, k = Math.min(1, lost / 3); this.diveV -= (fx * t.x + fz * t.z) * k * .35; this.rollV += right * k * .5; this.heaveV += k * .22; if (Math.abs(right) > .25) this.spin += Math.sign(right) * k * .5; return true;
+    this.world!.smash!(t, vx, vz, into); this.push = 0; const lx = t.z * fx - t.x * fz, lf = t.x * fx + t.z * fz, lost = into - Math.max(into * .4, Math.sqrt(Math.max(0, into * into - B.cost * (loose ? .4 : 1)))); vx -= t.x * lost; vz -= t.z * lost; this.v = vx * fx + vz * fz; this.u = (vz * fx - vx * fz) * .8;
+    this.mark(lx * .86, (t.a ?? 0) + lf * .84, t.x, t.z, Math.min(into, 1.2 + into * .12 + lost * 1.6)); const right = fx * t.z - fz * t.x, k = Math.min(1, lost / 3); this.diveV -= (fx * t.x + fz * t.z) * k * .35; this.rollV += right * k * .5; this.heaveV += k * .22; if (Math.abs(right) > .25) this.spin += Math.sign(right) * k * .5; return true;
   }
   /** Driving on open ground, or anywhere at street level where something solid may stand. */
   private bounds(dt: number) {
-    const w = this.world!; let held = false; for (let k = 0, n = 0; k < 3 && n < 8; n++) { const t = w.hit(this.x, this.z, this.h, this.y); if (!t) break; if (t.thing && w.smash) { if (this.smash(t)) continue; held = true; } k++; this.x -= t.x * (t.g + .002); this.z -= t.z * (t.g + .002); this.touching = true; this.rub(t.x, t.z, dt); }
+    const w = this.world!; let held = false; for (let k = 0, n = 0; k < 3 && n < 8; n++) { const t = w.hit(this.x, this.z, this.h, this.y); if (!t) break; if (t.thing && w.smash) { if (this.smash(t)) continue; held = true; } k++; this.x -= t.x * (t.g + .002); this.z -= t.z * (t.g + .002); this.touching = true; this.rub(t.x, t.z, dt, t.a); }
     this.near = held ? .15 : this.near - dt; this.push = this.near > 0 && Math.abs(this.v) < 1.5 && (this.gas > .3 || this.reversing) ? this.push + dt : 0;
   }
   /** Steep banks, drops and water stop the car. Returns the ground height here, or null if the car may not be here. */

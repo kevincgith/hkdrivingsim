@@ -1,5 +1,5 @@
 /** What the car can run into beside the road, and the height of the ground there. Everything here is something the player can see. */
-export interface Touch { x: number; z: number; g: number; /** Set where the thing can break away. */ thing?: Thing }
+export interface Touch { x: number; z: number; g: number; /** Which of the car's circles touched: how far ahead of its middle. */ a?: number; /** Set where the thing can break away. */ thing?: Thing }
 export interface Thing { set: string; id: number; kind: number; loose: boolean }
 /** What each kind of thing takes to break: the speed into it (m/s), the energy it costs per kilo of car (m2/s2), and how much of the car's speed it flies off with. In order: railing, crash barrier, steel bollard, stone bollard, traffic sign, street lamp, traffic light, bus stop pole, direction sign. All guesses, noted in DECISIONS.md. */
 export const BREAK = [[1.6, 4, .8], [4, 16, .6], [2.5, 5, .9], [7, 30, .5], [1.4, 2.5, .8], [5.5, 22, .4], [4.5, 12, .5], [1.6, 4, .75], [2, 6, .6]].map(([hold, cost, fly]) => ({ hold, cost, fly }));
@@ -22,7 +22,7 @@ export class Solids {
     let best: Touch | null = null; const fx = Math.sin(h), fz = -Math.cos(h);
     for (const a of AT) { const u = x + fx * a, v = z + fz * a, i0 = Math.floor((u - 1) / C), i1 = Math.floor((u + 1) / C), j0 = Math.floor((v - 1) / C), j1 = Math.floor((v + 1) / C);
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const { l, at, of } of this.sets.values()) for (const k of at.get(this.key(i, j)) ?? []) {
-        if (l[k + 4] > y + 1.3 || l[k + 5] < y + .25) continue; const dx = l[k + 2] - l[k], dz = l[k + 3] - l[k + 1], t = Math.max(0, Math.min(1, ((u - l[k]) * dx + (v - l[k + 1]) * dz) / (dx * dx + dz * dz || 1))), px = l[k] + dx * t - u, pz = l[k + 1] + dz * t - v, d = Math.hypot(px, pz), g = RIM - d; if (g <= (best?.g ?? 0) || d < 1e-4) continue; best = { x: px / d, z: pz / d, g, thing: of.get(k) };
+        if (l[k + 4] > y + 1.3 || l[k + 5] < y + .25) continue; const dx = l[k + 2] - l[k], dz = l[k + 3] - l[k + 1], t = Math.max(0, Math.min(1, ((u - l[k]) * dx + (v - l[k + 1]) * dz) / (dx * dx + dz * dz || 1))), px = l[k] + dx * t - u, pz = l[k + 1] + dz * t - v, d = Math.hypot(px, pz), g = RIM - d; if (g <= (best?.g ?? 0) || d < 1e-4) continue; best = { x: px / d, z: pz / d, g, a, thing: of.get(k) };
       } }
     return best;
   }

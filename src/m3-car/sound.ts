@@ -1,5 +1,5 @@
 /** Engine, road and tyre sound, all made in the browser. Nothing is created until the first key press, tap or click. */
-export interface Heard { rpm: number; load: number; speed: number; slip: number; inside: boolean; /** How hard the car was knocked, in m/s. */ thud?: number; /** Something was knocked over: how hard, from 0 to 1, and how heavy it was, from 0 to 1. */ clang?: [number, number] | null }
+export interface Heard { rpm: number; load: number; speed: number; slip: number; inside: boolean; /** How hard the car was knocked, in m/s. */ thud?: number; /** Something was knocked over: how hard, from 0 to 1, and how heavy it was, from 0 to 1. */ clang?: [number, number] | null; /** Another driver's horn, from 0 to 1 by how close it is. */ horn?: number }
 export class Sound {
   /** Set to false to silence it. */ on = true; /** From 0 to 1. */ volume = .2;
   private ctx: AudioContext | null = null; private osc: { o: OscillatorNode; k: number }[] = []; private g: Record<'out' | 'engine' | 'road' | 'tyre', GainNode> = null!; private f: Record<'cabin' | 'engine' | 'road' | 'tyre', BiquadFilterNode> = null!; private next = 0; private noise: AudioBuffer | null = null; private quiet = 0;
@@ -17,6 +17,8 @@ export class Sound {
     const o = c.createOscillator(); o.frequency.setValueAtTime(95 + 30 * k, t); o.frequency.exponentialRampToValueAtTime(38, t + .16); o.connect(env(.5 + 1.3 * k, .22)); o.start(t); o.stop(t + .25);
     const n = c.createBufferSource(), f = c.createBiquadFilter(); n.buffer = this.noise; f.type = 'lowpass'; f.frequency.value = 500 + 2200 * k; n.connect(f); f.connect(env(.4 + 1.8 * k, .1 + .25 * k)); n.start(t, Math.random()); n.stop(t + .4);
   }
+  /** Two notes a third apart, as on most cars. */
+  private horn(v: number) { const c = this.ctx!, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter(), T = .35 + Math.random() * .7, k = .92 + Math.random() * .16; f.type = 'lowpass'; f.frequency.value = 2400; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16 * v, t + .02); g.gain.setValueAtTime(.16 * v, t + T); g.gain.linearRampToValueAtTime(0, t + T + .05); f.connect(g); g.connect(this.f.cabin); for (const h of [400, 505]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = h * k; o.connect(f); o.start(t); o.stop(t + T + .06); } }
   private rung = 0;
   /** Metal struck and torn: a few high notes that do not belong together, dying away at their own pace, under a burst of rattle. Heavier things ring lower and longer. */
   private clang([hard, heavy]: [number, number]) {
@@ -26,7 +28,7 @@ export class Sound {
   }
   /** Call once a frame. If the calls stop, as in a menu, the sound fades out by itself. */
   hear(s: Heard) {
-    const c = this.ctx; if (!c || c.state !== 'running') return; if (s.thud && this.on) this.knock(s.thud); if (s.clang && this.on) this.clang(s.clang); if (c.currentTime < this.next) return; const t = c.currentTime; this.next = t + .03; const to = (p: AudioParam, v: number, k = .05) => p.setTargetAtTime(v, t, k), v = Math.abs(s.speed), out = this.g.out.gain;
+    const c = this.ctx; if (!c || c.state !== 'running') return; if (s.thud && this.on) this.knock(s.thud); if (s.clang && this.on) this.clang(s.clang); if (s.horn && this.on) this.horn(s.horn); if (c.currentTime < this.next) return; const t = c.currentTime; this.next = t + .03; const to = (p: AudioParam, v: number, k = .05) => p.setTargetAtTime(v, t, k), v = Math.abs(s.speed), out = this.g.out.gain;
     out.cancelScheduledValues(t); out.setTargetAtTime(this.on ? this.volume : 0, t, .08); out.setTargetAtTime(0, t + .3, .1); for (const { o, k } of this.osc) to(o.frequency, s.rpm / 30 * k, .03);
     to(this.f.engine.frequency, 180 + s.rpm * .09 + s.load * 900); to(this.g.engine.gain, .28 + s.load * .4 + s.rpm / 22000); to(this.f.road.frequency, 180 + v * 26); to(this.g.road.gain, Math.min(1.1, v * .035)); to(this.g.tyre.gain, v > 4 ? Math.min(.9, Math.max(0, s.slip - .85) * 1.4) : 0, .06); to(this.f.cabin.frequency, s.inside ? 1100 : 6500, .15);
   }

@@ -188,14 +188,20 @@ export const fleet = (): Model[] => MAKES.map(([name, make, base]) => { const a 
 export function lacquer(sky: THREE.Texture | null) {
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x555555, shininess: 70, envMap: sky, reflectivity: 1, combine: THREE.MixOperation });
   m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind;\n#ifdef USE_INSTANCING\nattribute float brake;\n#endif\nvarying float vKind; varying float vBrake;').replace('#include <color_vertex>', `vColor = vec4( color.rgb, 1.0 ); vKind = kind; vBrake = 0.;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind;\n#ifdef USE_INSTANCING\nattribute float brake; attribute vec3 dent;\n#endif\nvarying float vKind; varying float vBrake; varying float vDent;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vDent = 0.;
+      #ifdef USE_INSTANCING
+        if ( dent.z > 0. ) { vec3 d = vec3( transformed.x - dent.x, ( transformed.y - .65 ) * .7, transformed.z - dent.y ); float f = 1. - dot( d, d ) / .8; if ( f > 0. ) { f *= sqrt( f ); vec2 way = normalize( - vec2( dent.x * 1.6, dent.y ) + 1e-4 ); float crease = sin( transformed.x * 17. + transformed.y * 11. ) * sin( transformed.y * 23. + transformed.z * 9. ); transformed.xz += way * f * dent.z * .24 * ( 1. + .6 * crease ); transformed.y -= f * dent.z * .03; vDent = f * dent.z; } }
+      #endif`).replace('#include <color_vertex>', `vColor = vec4( color.rgb, 1.0 ); vKind = kind; vBrake = 0.;
       #ifdef USE_INSTANCING
         vBrake = brake;
       #endif
       #ifdef USE_INSTANCING_COLOR
         if ( kind > .5 && kind < 1.5 ) vColor.rgb *= instanceColor.rgb;
       #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind; varying float vBrake;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind; varying float vBrake; varying float vDent;').replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .07 ), smoothstep( .3, .85, vDent ) * .6 );`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = normalize( mix( normal, normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ), clamp( vDent * 1.4, 0., .8 ) ) );`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if ( vKind > 2.5 && vKind < 3.5 ) totalEmissiveRadiance += vColor.rgb * ( .25 + 2.6 * vBrake ) + vec3( .0, .025, .015 ) * vBrake; else if ( vKind > 3.5 && vKind < 4.5 ) totalEmissiveRadiance += vColor.rgb * .12;`).replace('#include <envmap_fragment>', `{ float edge = pow( 1. - clamp( dot( normalize( vViewPosition ), normal ), 0., 1. ), 4. ); specularStrength = vKind < .5 ? .02 + .10 * edge : vKind < 1.5 ? .06 + .40 * edge : vKind < 2.5 ? .10 + .5 * edge : vKind < 4.5 ? .08 + .30 * edge : .10 + .30 * edge; }
       #include <envmap_fragment>`);
   }; return m;
