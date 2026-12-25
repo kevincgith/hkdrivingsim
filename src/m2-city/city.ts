@@ -17,6 +17,8 @@ export class City {
     const L = (o: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
     this.mats = { x: new THREE.MeshBasicMaterial({ vertexColors: true, map: lining(aniso), side: THREE.DoubleSide, color: new THREE.Color(1.5, 1.5, 1.5) }), t: L({ map: soil(aniso) }), b: [homes, glass, offices, shops, tenement, estate].map(f => L({ map: f(aniso) })), r: L({ side: THREE.DoubleSide, map: asphalt(aniso) }), w: L({ side: THREE.DoubleSide, map: paving(aniso) }), c: L({ side: THREE.DoubleSide, map: concrete(aniso) }), f: L({ map: railing(aniso), alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide }), g: L({ side: THREE.DoubleSide }), q: L({ map: this.signs(base, aniso), alphaTest: .45, alphaToCoverage: true, emissive: 0x3a3a3a, side: THREE.DoubleSide }), l: [lamps(true), lamps(false)].map(map => new THREE.MeshBasicMaterial({ map })), m: L({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }) };
     this.sea = new THREE.Mesh(new THREE.CircleGeometry(16000, 48).rotateX(-Math.PI / 2), water(this.wave)); this.sea.position.y = 1.1; this.sea.renderOrder = -5; /* drawn first and always behind land, so underpasses below sea level stay dry */ this.blank.frustumCulled = false; this.blank.count = 0; this.far = new Far(base); this.group.add(this.sea, this.blank, this.far.group);
+    // Below sea level the sea no longer hides the sky, so any gap beside a tunnel mouth shows dark concrete instead.
+    this.pit = new THREE.Mesh(new THREE.CylinderGeometry(400, 400, 60, 24, 1).translate(0, -29, 0), new THREE.MeshBasicMaterial({ color: 0x4a4b49, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false })); this.pit.renderOrder = -4; this.pit.visible = false; this.pit.frustumCulled = false; this.group.add(this.pit);
     this.real = new Real(new URL(base, location.href).href, aniso, bc, k => { const [i, j] = k.split('_').map(v => Math.floor(Number(v) * BLOCK / TILE)), s = this.squares.get(`${i}_${j}`); if (s) this.plains(s); this.version++; }, () => ![...this.wait, ...this.queue].some(k => this.away(k) < 450), upload); this.group.add(this.real.group);
     // A faint change of tone over long roads.
     this.mats.r.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -43,8 +45,10 @@ export class City {
   private cave = 0; private lamps: { l: THREE.Light; v: number }[] = [];
   /** Takes the daylight off cars and road users inside a tunnel. Call once a frame with whether the car is on a tunnel road; returns how far inside it is, from 0 to 1. */
   dim(on: boolean, x: number, y: number, z: number, dt: number) {
+    this.pit.visible = y < .2; this.pit.position.set(x, 0, z);
     if (!this.lamps.length) this.group.parent?.children.forEach(l => { if (l instanceof THREE.HemisphereLight || l instanceof THREE.DirectionalLight) this.lamps.push({ l, v: l.intensity }); }); const g = this.groundAt(x, z), want = on && this.has(x, z) && (g === null || g > y + 1.5) ? 1 : 0; this.cave += (want - this.cave) * Math.min(1, dt * 2.2); if (Math.abs(want - this.cave) < .004) this.cave = want;
     for (const { l, v } of this.lamps) l.intensity = v * (1 - this.cave * (l instanceof THREE.DirectionalLight ? .92 : .22)); return this.cave; }
+  private pit!: THREE.Mesh;
   /** Plain shapes give way to photo buildings block by block. */
   private plains(s: Square) { s.plain.forEach((g, q) => { g.visible = this.bldOn && !this.real.loaded.has(`${Math.round((s.cx - TILE / 2) / BLOCK) + (q & 1)}_${Math.round((s.cz - TILE / 2) / BLOCK) + (q >> 1)}`); }); }
   private away(k: string) { const [i, j] = k.split('_').map(Number); return Math.hypot((i + .5) * TILE - this.lx, (j + .5) * TILE - this.lz); }
