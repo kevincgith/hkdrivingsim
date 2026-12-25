@@ -148,3 +148,4 @@
 146. **Huts and plant rooms.** Small buildings, under 5 m tall or under 9 m on a plot smaller than about 8 by 8 m, were blank coloured boxes. They now have a door, louvres, a dark foot and a roof slab, in plain render colours. The survey gives only their outline and height, so the details are guesses.
 147. **Daylight.** The sun was so orange that sunlit tarmac looked brown. It is now a paler afternoon sun, and the worn tarmac on flyovers is a neutral grey. The colours are judged by eye.
 148. **Lamps on flyovers.** Where two decks run into one, a lamp whose place falls more than 0.6 m inside the other deck's lanes is left out: six on and around the Island.
+149. **Tree trunks.** Trees stood on thick brown posts. They now have a slim grey-brown trunk that leans a little and forks into the crown. The shape is made up and the same for every tree except palms; only place, height and spread come from data, where it has them.

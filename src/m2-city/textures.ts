@@ -126,6 +126,15 @@ export function foliage(far = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
 }
 
+/** A slim trunk that leans a little and forks into the crown, for a tree 7.2 m high before scaling. */
+export function trunks() {
+  const p: number[] = [], n: number[] = [], i: number[] = [], up = new THREE.Vector3(0, 1, 0);
+  const limb = (a: number[], b: number[], ra: number, rb: number, sides: number) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, d), k = p.length / 3; for (let j = 0; j <= sides; j++) { const t = j / sides * Math.PI * 2, v = new THREE.Vector3(Math.sin(t), 0, Math.cos(t)).applyQuaternion(q); p.push(a[0] + v.x * ra, a[1] + v.y * ra, a[2] + v.z * ra, b[0] + v.x * rb, b[1] + v.y * rb, b[2] + v.z * rb); n.push(v.x, v.y, v.z, v.x, v.y, v.z); if (j) { const m = k + j * 2; i.push(m - 2, m, m - 1, m - 1, m, m + 1); } } };
+  limb([0, -.4, 0], [.02, .35, 0], .24, .15, 6); limb([.02, .35, 0], [.1, 2.3, .05], .15, .115, 6);
+  for (const [x, y, z, r] of [[1.15, 4.3, .35, .075], [-.75, 4.6, .75, .08], [-.35, 4.2, -1.1, .07], [.25, 5.3, -.1, .085]]) limb([.1, 2.2, .05], [x, y, z], r, .03, 4);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
+}
+
 /** One feathered palm leaf, stalk at the bottom. */
 export function fronds() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d')!; g.lineCap = 'round';
