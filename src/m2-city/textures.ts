@@ -1,15 +1,19 @@
 /** Small textures drawn in the browser, so nothing extra is downloaded. All are generic: they do not copy real shops or signs. */
 import * as THREE from 'three';
 const make = (w: number, h: number, aniso: number, draw: (g: CanvasRenderingContext2D, r: () => number) => void) => {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; let s = 7; draw(c.getContext('2d')!, () => (s = (s * 16807) % 2147483647) / 2147483647);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
+  PANES.length = 0; const c = document.createElement('canvas'); c.width = w; c.height = h; let s = 7; draw(c.getContext('2d')!, () => (s = (s * 16807) % 2147483647) / 2147483647);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
+  if (PANES.length) { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; for (const p of PANES) g.fillRect(p[0], p[1], p[2], p[3]); const q = new THREE.CanvasTexture(k); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.format = THREE.RedFormat; q.anisotropy = aniso; t.userData = { panes: q }; } return t;
 };
+/** Where the texture being drawn has glass. */
+const PANES: number[][] = [];
 const pick = <T,>(r: () => number, l: T[]) => l[Math.floor(r() * l.length)];
 /** Eight bays by eight floors, 64 pixels each, so a wall repeats only after some 25 m. The corner pixel stays plain, for parts without windows. */
 const cells = (aniso: number, base: string, each: (g: CanvasRenderingContext2D, x: number, y: number, r: () => number, i: number, j: number) => void, after?: (g: CanvasRenderingContext2D, r: () => number) => void) => make(512, 512, aniso, (g, r) => { g.fillStyle = base; g.fillRect(0, 0, 512, 512); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { g.save(); g.beginPath(); g.rect(i * 64, j * 64, 64, 64); g.clip(); each(g, i * 64, j * 64, r, i, j); g.restore(); } after?.(g, r); g.fillStyle = base; g.fillRect(0, 508, 4, 4); });
 const GLASS = ['#33434e', '#40525e', '#4d616d', '#2b3841', '#5b6f7a', '#3a4a4c'], LIT = ['#cdb68c', '#bfa67c', '#d6c6a2'];
 /** A pane: dark glass with a paler reflection from the sky, now and then a curtain or a light left on. */
 const pane = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: () => number, on = .04) => {
+  PANES.push([x, y, w, h]);
   const lit = r() < on; g.fillStyle = lit ? pick(r, LIT) : pick(r, GLASS); g.fillRect(x, y, w, h); if (!lit) { const q = g.createLinearGradient(x, y, x + w * .4, y + h); q.addColorStop(0, `rgba(190,214,232,${.16 + r() * .3})`); q.addColorStop(1, 'rgba(190,214,232,0)'); g.fillStyle = q; g.fillRect(x, y, w, h); }
   if (r() < .4) { g.fillStyle = pick(r, ['rgba(214,204,184,.75)', 'rgba(188,198,204,.7)', 'rgba(222,216,206,.7)', 'rgba(160,140,120,.6)']); const c = w * (.2 + r() * .35); g.fillRect(r() < .5 ? x : x + w - c, y, c, h); } g.fillStyle = 'rgba(0,0,0,.34)'; g.fillRect(x, y, w, 3); g.fillRect(x, y, 2, h); };
 const cooler = (g: CanvasRenderingContext2D, x: number, y: number) => { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 1, y + 9, 16, 4); g.fillStyle = '#d8d6cf'; g.fillRect(x, y, 16, 10); g.fillStyle = '#77756f'; g.fillRect(x + 2, y + 2, 9, 6); };
@@ -20,7 +24,7 @@ export const homes = (a: number) => cells(a, '#f1eee8', (g, x, y, r, i) => {
   g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x, y + 60, 64, 4); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x, y + 57, 64, 3); g.fillStyle = '#c4c0b8'; g.fillRect(x + 6, y + 12, 52, 36); pane(g, x + 8, y + 14, 48, 32, r); g.fillStyle = '#e4e1da'; for (const k of [15, 31]) g.fillRect(x + 8 + k, y + 14, 2, 32); g.fillStyle = 'rgba(0,0,0,.24)'; g.fillRect(x + 6, y + 48, 52, 3); if (r() < .4) cooler(g, x + 40, y + 50);
 }, (g, r) => drips(g, r, 26, .1));
 export const glass = (a: number) => cells(a, '#8fa3af', (g, x, y, r) => {
-  for (const o of [0, 32]) { const k = 78 + r() * 62, l = r() < .025; g.fillStyle = l ? pick(r, LIT) : `rgb(${k * .72},${k * .98},${k * 1.16})`; g.fillRect(x + o + 1, y, 30, 50); const q = g.createLinearGradient(x + o, y, x + o + 30, y + 50); q.addColorStop(0, `rgba(205,226,242,${.1 + r() * .3})`); q.addColorStop(1, 'rgba(205,226,242,0)'); g.fillStyle = q; g.fillRect(x + o + 1, y, 30, 50); }
+  for (const o of [0, 32]) { PANES.push([x + o + 1, y + 2, 30, 47]); const k = 78 + r() * 62, l = r() < .025; g.fillStyle = l ? pick(r, LIT) : `rgb(${k * .72},${k * .98},${k * 1.16})`; g.fillRect(x + o + 1, y, 30, 50); const q = g.createLinearGradient(x + o, y, x + o + 30, y + 50); q.addColorStop(0, `rgba(205,226,242,${.1 + r() * .3})`); q.addColorStop(1, 'rgba(205,226,242,0)'); g.fillStyle = q; g.fillRect(x + o + 1, y, 30, 50); }
   g.fillStyle = '#566974'; g.fillRect(x, y + 50, 64, 14); g.fillStyle = '#aebcc4'; g.fillRect(x, y + 49, 64, 2); g.fillRect(x, y, 2, 64); g.fillRect(x + 32, y, 1, 64);
 });
 export const offices = (a: number) => cells(a, '#ebe8e1', (g, x, y, r, i) => {
@@ -43,7 +47,7 @@ export const shops = (a: number) => make(2048, 512, a, (g, r) => {
   const tiles = (x: number, y: number, w: number, h: number, c: string, s: number) => { box(c, x, y, w, h); for (let b = 0; b < h; b += s) for (let q = 0; q < w; q += s * 2) { box(`rgba(${r() < .5 ? '0,0,0' : '255,255,255'},${r() * .09})`, x + q, y + b, Math.min(s * 2, w - q), Math.min(s, h - b)); } for (let b = 0; b < h; b += s) box('rgba(0,0,0,.13)', x, y + b, w, 1); for (let q = 0; q < w; q += s * 2) box('rgba(0,0,0,.1)', x + q, y, 1, h); };
   const goods = (x: number, y: number, w: number, rows: number, step: number, C: string[]) => { for (let k = 0; k < rows; k++) { for (let q = 2; q < w - 6;) { const n = 5 + r() * 9, h = step * (.26 + r() * .3), c = pick(r, C), low = y + k * step + step - 4; for (let m = 1 + Math.floor(r() * 5); m > 0 && q + n < w; m--, q += n + 1) { box(c, x + q, low - h, n, h); box('rgba(255,255,255,.3)', x + q + 1, low - h * .7, n - 2, h * .28); box('rgba(0,0,0,.2)', x + q + n - 1, low - h, 1, h); } q += r() < .25 ? 8 + r() * 12 : 1; } box('rgba(28,24,20,.85)', x, y + k * step + step - 4, w, 3); } };
   const room = (x: number, y: number, w: number, h: number, warm: boolean) => { fade(x, y, w, h, warm ? '#a98f66' : '#8d9088', warm ? '#2c241c' : '#2a2b2a'); for (let k = 0; k < 4; k++) box(warm ? 'rgba(255,226,170,.8)' : 'rgba(240,246,240,.8)', x + w * (.06 + k * .24), y + 10 + (k % 2) * 7, w * .13, 3); };
-  const sheen = (x: number, y: number, w: number, h: number) => { box('rgba(150,176,190,.2)', x, y, w, h); g.fillStyle = 'rgba(225,238,245,.1)'; g.beginPath(); g.moveTo(x + w * .3, y); g.lineTo(x + w * .62, y); g.lineTo(x + w * .28, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h * .75); g.fill(); };
+  const sheen = (x: number, y: number, w: number, h: number) => { const T = g.getTransform(); PANES.push([x + T.e, y + T.f, w, h]); box('rgba(150,176,190,.2)', x, y, w, h); g.fillStyle = 'rgba(225,238,245,.1)'; g.beginPath(); g.moveTo(x + w * .3, y); g.lineTo(x + w * .62, y); g.lineTo(x + w * .28, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h * .75); g.fill(); };
   const shutter = (x: number, y: number, w: number, h: number, c: string) => { box(c, x, y, w, h); for (let k = 0; k < h; k += 6) { box('rgba(255,255,255,.14)', x, y + k, w, 2); box('rgba(0,0,0,.24)', x, y + k + 4, w, 2); } for (let k = 0; k < 7; k++) fade(x + r() * w * .9, y + h * r() * .6, 4 + r() * 20, h * .4, 'rgba(74,56,38,.16)', 'rgba(74,56,38,0)'); box('rgba(0,0,0,.5)', x, y + h - 5, w, 5); };
   const GOODS = ['#a4574a', '#c2a45c', '#5f7f68', '#cfc9bb', '#5c7288', '#83644c', '#b08860', '#8f9496'], FRUIT = ['#c08a44', '#87995c', '#a65a48', '#cbb876', '#6f8a55', '#b9764a'];
   //      kind of front, signboard colour, wall or frame colour
