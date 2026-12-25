@@ -47,7 +47,7 @@ export class City {
     for (const w of this.workers) w.postMessage({ init: new URL(base, location.href).href });
   }
   private near(m: THREE.Material, back = false) { m.customProgramCacheKey = () => 'near' + back; m.onBeforeCompile = s => { s.uniforms.clear = this.clear; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNear;').replace('#include <project_vertex>', '#include <project_vertex>\nvNear = mvPosition.xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNear; uniform float clear;').replace('#include <map_fragment>', `#include <map_fragment>
-      if ( clear > 0. ) { float show = max( smoothstep( clear - 1., clear + .6, - vNear.z ), smoothstep( 1.3, 2.3, abs( vNear.x ) ) ); if ( show < 1. && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ) >= show ) discard; }`); if (back) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if ( clear > 0. ) { float show = max( smoothstep( clear - 1., clear + .6, - vNear.z ), smoothstep( 1.1, 1.45, abs( vNear.x ) ) ); if ( show < 1. && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ) >= show ) discard; }`); if (back) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       if ( ! gl_FrontFacing ) diffuseColor.rgb = vec3( .3, .31, .32 );`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if ( ! gl_FrontFacing ) totalEmissiveRadiance = vec3( 0. );`); }; }
   /** The picture with a square's direction signs and name plates is loaded when the square comes near. */
