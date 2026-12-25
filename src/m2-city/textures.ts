@@ -55,6 +55,13 @@ const speckle = (a: number, n: number, lo: number, hi: number, patches: number) 
   for (let i = 0; i < patches; i++) { const x = r() * 256, y = r() * 256, R = 20 + r() * 50, k = r() < .5 ? 0 : 255; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, R); q.addColorStop(0, `rgba(${k},${k},${k},.07)`); q.addColorStop(1, `rgba(${k},${k},${k},0)`); g.fillStyle = q; g.fillRect(0, 0, 256, 256); } }
   for (let i = 0; i < n; i++) { const k = lo + r() * (hi - lo); g.fillStyle = `rgba(${k},${k},${k},.55)`; g.fillRect(r() * 256, r() * 256, 1 + r() * 1.4, 1 + r() * 1.4); }
 });
+/** Weathered concrete, 8 m along by 4 m up: casting joints, tie holes, and dirt washed down from the top. */
+export const concrete = (a: number) => make(512, 256, a, (g, r) => {
+  g.fillStyle = '#e4e2dc'; g.fillRect(0, 0, 512, 256); for (let i = 0; i < 26; i++) { const x = r() * 512, y = r() * 256, R = 20 + r() * 60, k = r() < .6 ? '70,64,54' : '255,255,255'; for (const o of [-512, 0, 512]) for (const e of [-256, 0, 256]) { const q = g.createRadialGradient(x + o, y + e, 0, x + o, y + e, R); q.addColorStop(0, `rgba(${k},.13)`); q.addColorStop(1, `rgba(${k},0)`); g.fillStyle = q; g.fillRect(0, 0, 512, 256); } }
+  for (let i = 0; i < 90; i++) { const x = r() * 512, w = 1 + r() * 7, k = .03 + r() * .09; g.fillStyle = `rgba(58,52,42,${k})`; const y = r() * 256, h = 60 + r() * 190; for (const e of [-256, 0]) g.fillRect(x, y + e, w, h); }
+  for (let i = 0; i < 5000; i++) { const k = r() < .5 ? 90 : 255; g.fillStyle = `rgba(${k},${k},${k},.12)`; g.fillRect(r() * 512, r() * 256, 1.5, 1.5); }
+  g.fillStyle = 'rgba(50,46,40,.5)'; g.fillRect(0, 0, 2, 256); g.fillStyle = 'rgba(50,46,40,.22)'; g.fillRect(256, 0, 1.5, 256);
+});
 export const asphalt = (a: number) => speckle(a, 16000, 188, 250, 10);
 export const soil = (a: number) => speckle(a, 2600, 185, 250, 26);
 /** Small concrete pavers, 25 by 12.5 cm, laid in half-bond. The four corner pixels are plain, for kerbs and other parts without a pattern. */

@@ -49,6 +49,7 @@ export function readBlocks(all = false, dir = 'data/raw/ib1000'): Block[] {
 export interface Vert { h: number; d: number; w: number; /** Highest allowed, for tunnels under the ground. */ top?: number; nb: number[]; nl: number[] }
 type At = [a: number, b: number, t: number];
 export interface Problem {
+  /** Whether surveyed tarmac runs unbroken between two places. */ unbroken?: (ax: number, az: number, bx: number, bz: number) => boolean;
   V: Vert[]; pos: [number, number][]; lines: number[][]; roads: { st: number; lv: number; lay: number; w: number }[]; spots: Spot[];
   /** Upper and lower road at every crossing that needs headroom. */
   over: { u: At; l: At }[]; clear: number; grade: number; hold?: boolean; name?: (e: number) => string; log: (s: string) => void;
@@ -72,7 +73,12 @@ export function solve(P: Problem): void {
   const reach = (v: number, m: number) => { const o = new Map([[v, 0]]), q = [v]; while (q.length) { const a = q.shift()!, d = o.get(a)!; for (const [b, l] of adj[a]) if (d + l < m && d + l < (o.get(b) ?? 1e9)) { o.set(b, d + l); q.push(b); } } return o; };
   // A tie gives way where the survey shows two separate levels, as with a slip road climbing beside a flyover.
   const edgeOf = new Map<string, number>(); for (const q of segs) { edgeOf.set(`${q.a},${q.b}`, q.e); edgeOf.set(`${q.b},${q.a}`, q.e); } const above = new Set<string>(); for (const c of P.over) { const u = edgeOf.get(`${c.u[0]},${c.u[1]}`), l = edgeOf.get(`${c.l[0]},${c.l[1]}`); above.add(`${u},${l}`).add(`${l},${u}`); }
-  let tied = 0; const ties: { u: At; l: At; w: number }[] = []; lines.forEach((l, e) => { for (const v of l) { let R: Map<number, number> | null = null; for (const q of near(pos[v][0], pos[v][1], 16)) { if (q.e === e || q.at[0] === v || q.at[1] === v) continue; const A = roads[e], B = roads[q.e], lap = (A.w + B.w) / 2 - q.d; if (lap < .6 || above.has(`${e},${q.e}`)) continue; R ??= reach(v, 70); const joined = R.has(q.at[0]) || R.has(q.at[1]), s = segs[q.k], i = l.indexOf(v), a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], cos = Math.abs((pos[b][0] - pos[a][0]) * (pos[s.b][0] - pos[s.a][0]) + (pos[b][1] - pos[a][1]) * (pos[s.b][1] - pos[s.a][1])) / D(a, b) / D(s.a, s.b);
+  let tied = 0, joint = 0; const ties: { u: At; l: At; w: number; one?: boolean }[] = []; lines.forEach((l, e) => { for (const v of l) { let R: Map<number, number> | null = null; for (const q of near(pos[v][0], pos[v][1], 16)) { if (q.e === e || q.at[0] === v || q.at[1] === v) continue; const A = roads[e], B = roads[q.e], lap = (A.w + B.w) / 2 - q.d; if (above.has(`${e},${q.e}`)) continue;
+    // Two carriageways on one unbroken stretch of surveyed tarmac are one surface, however narrow their recorded widths.
+    if (A.st === 0 && B.st === 0 && A.lv === B.lv && P.unbroken) { const s = segs[q.k], t = q.at[2]; const i = l.indexOf(v), a = pos[l[Math.max(0, i - 1)]], b = pos[l[Math.min(l.length - 1, i + 1)]], fx = b[0] - a[0], fz = b[1] - a[1], F = Math.hypot(fx, fz) || 1, gx = pos[s.b][0] - pos[s.a][0], gz = pos[s.b][1] - pos[s.a][1], G = Math.hypot(gx, gz) || 1, ox = pos[s.a][0] * (1 - t) + pos[s.b][0] * t - pos[v][0], oz = pos[s.a][1] * (1 - t) + pos[s.b][1] * t - pos[v][1];
+      // Only side by side: the next stretch of the same road, or a side street, may well lie higher.
+      if (q.d > 1 && Math.abs(fx * gx + fz * gz) > .94 * F * G && Math.abs(ox * fx + oz * fz) < .2 * F * q.d && P.unbroken(pos[v][0], pos[v][1], pos[v][0] + ox, pos[v][1] + oz)) { ties.push({ u: [v, v, 0], l: q.at, w: 12, one: true }); joint++; continue; } }
+    if (lap < .6) continue; R ??= reach(v, 70); const joined = R.has(q.at[0]) || R.has(q.at[1]), s = segs[q.k], i = l.indexOf(v), a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], cos = Math.abs((pos[b][0] - pos[a][0]) * (pos[s.b][0] - pos[s.a][0]) + (pos[b][1] - pos[a][1]) * (pos[s.b][1] - pos[s.a][1])) / D(a, b) / D(s.a, s.b);
     if (!joined && !(A.st === B.st && A.lv === B.lv && A.lay === B.lay && cos > .8)) continue; ties.push({ u: [v, v, 0], l: q.at, w: 12 * Math.min(1, lap / 2.5) }); tied++; } } });
   // Each surveyed point goes to the road it lies on.
   const pts = P.spots.map((s, k) => ({ s, k, c: near(s.x, s.z, 14).filter(q => roads[q.e].st < 2 && q.d < roads[q.e].w / 2 + .3) })).filter(p => p.c.length), test: typeof pts = [], use = pts.filter(p => !P.hold || p.k % 5 || (test.push(p), false));
@@ -88,7 +94,7 @@ export function solve(P: Problem): void {
     for (const p of use) { const q = pick(p, o < 5); if (!q) continue; const r = p.s.h - val(q.at), w = p.s.up && roads[q.e].st === 0 ? (o < 5 ? 0 : soft(r, .8)) : o < 3 ? 1 : soft(r, scale); if (w < .2) dropped++; else kept++; rows.push(row(q.at, p.s.h, 25 * w * w)); }
     for (const p of floor) for (const q of p.c) if (val(q.at) < p.s.h - .2) rows.push(row(q.at, p.s.h, 3));
     V.forEach((v, i) => { if (v.top !== undefined && h[i] > v.top - .05) rows.push({ i: [i], c: [1], b: v.top - .1, w: 1.5 }); });
-    for (const t of ties) { const f = o < 4 ? .05 : soft(val(t.u) - val(t.l), o < 10 ? 1.2 : .6); rows.push(diff(t.u, t.l, 0, t.w * f * f)); }
+    for (const t of ties) { const f = o < 4 ? .05 : t.one ? 1 : soft(val(t.u) - val(t.l), o < 10 ? 1.2 : .6); rows.push(diff(t.u, t.l, 0, t.w * f * f)); }
     if (o > 1) for (const c of P.over) { const g = val(c.u) - val(c.l); if (g < P.clear + .05) rows.push(diff(c.u, c.l, P.clear + .1, 6)); }
     for (const s of segs) { const d = D(s.a, s.b), g = (h[s.b] - h[s.a]) / d; if (Math.abs(g) > P.grade * .95) rows.push({ i: [s.b, s.a], c: [1 / d, -1 / d], b: Math.sign(g) * P.grade * .93, w: 4000 }); }
     cg(rows, o < OUT - 1 ? 250 : 900);
@@ -101,7 +107,7 @@ export function solve(P: Problem): void {
   }
   V.forEach((v, i) => { v.h = h[i]; });
   const say = (name: string, L: typeof pts) => { for (const up of [false, true]) { const e = L.filter(p => p.s.up === up).map(p => { const q = pick(p, false); return q ? Math.abs(val(q.at) - p.s.h) : -1; }).filter(x => x >= 0).sort((a, b) => a - b); if (e.length) log(`${name}, ${up ? 'raised' : 'ground'}: ${e.length} points, typical error ${e[e.length >> 1].toFixed(2)} m, 9 in 10 within ${e[Math.floor(e.length * .9)].toFixed(2)} m, over 2 m ${e.filter(x => x > 2).length}`); } };
-  log(`height fit: ${n} points, ${tied} ties between touching roads, ${kept} surveyed heights used, ${dropped} set aside as not on the road`); say('surveyed', use); say('HELD BACK', test);
+  log(`height fit: ${n} points, ${tied} ties between touching roads, ${joint} across unbroken tarmac, ${kept} surveyed heights used, ${dropped} set aside as not on the road`); say('surveyed', use); say('HELD BACK', test);
   let steep = 0; for (const s of segs) if (Math.abs(h[s.a] - h[s.b]) / D(s.a, s.b) > P.grade + .01) steep++; const tight = P.over.filter(c => val(c.u) - val(c.l) < P.clear - .3); log(`steeper than ${P.grade * 100}%: ${steep} of ${segs.length} pieces; headroom under ${(P.clear - .3).toFixed(1)} m at ${tight.length} of ${P.over.length} crossings`);
   if (process.env.DEBUG) {
     const own = (a: number, b: number) => segs.find(s => (s.a === a && s.b === b) || (s.b === a && s.a === b))!.e, R = (e: number) => `e${e} ${P.name?.(e)} lv${roads[e].lv} lay${roads[e].lay} st${roads[e].st}`, at = (a: At) => `${pos[a[0]].map(Math.round)}`;

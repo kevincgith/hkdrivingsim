@@ -59,7 +59,8 @@ export class People {
   private eye = { x: 0, z: 0, fx: 0, fz: -1, wide: 1 };
   private sees(x: number, z: number, extra = 3) { const e = this.eye, u = x - e.x, w = z - e.z, a = u * e.fx + w * e.fz; return a > -extra && Math.abs(w * e.fx - u * e.fz) < Math.max(0, a) * e.wide + extra; }
   /** People out of the picture only move along now and then. Those just behind the camera are drawn too, for the mirrors. */
-  update(dt: number, x: number, z: number, cam: THREE.PerspectiveCamera) {
+  update(dt: number, x: number, z: number, cam: THREE.PerspectiveCamera, car?: { h: number; v: number }) {
+    this.car = car ? { x, z, fx: Math.sin(car.h), fz: -Math.cos(car.h), v: car.v } : null;
     const f = this.D.set(0, 0, -1).applyQuaternion(cam.quaternion), fl = Math.hypot(f.x, f.z) || 1; this.eye = { x: cam.position.x, z: cam.position.z, fx: f.x / fl, fz: f.z / fl, wide: Math.tan(cam.fov * Math.PI / 360) * cam.aspect }; this.tick++;
     if (Math.hypot(x - this.cx, z - this.cz) > 40) this.fresh = true; this.cx = x; this.cz = z; this.wait -= dt; if (this.wait < 0) { this.wait = .25; if (Math.hypot(x - this.nx, z - this.nz) > 25) this.gather(x, z); let room = Math.min(this.most[0], Math.round((this.near[this.near.length - 1]?.to ?? 0) / this.most[1])) - this.live; const full = room; for (const p of this.all) { if (room <= 0) break; if (!p.on) room -= this.put(p, x, z, room); } if (this.near.length && (full <= 0 || room < full)) this.fresh = false; }
     this.n.fill(0); for (let k = 0; k < N; k++) {
@@ -68,7 +69,14 @@ export class People {
     }
     this.parts.forEach((o, i) => { o.count = this.n[i]; for (const a of [o.instanceMatrix, o.instanceColor!]) { a.clearUpdateRanges(); a.addUpdateRange(0, o.count * a.itemSize); a.needsUpdate = true; } });
   }
+  private car: { x: number; z: number; fx: number; fz: number; v: number } | null = null;
+  /** People step out of the way of the car, sooner when it comes fast, and wait until it has gone. */
+  private dodge(p: Person, dt: number): boolean {
+    const c = this.car; if (!c) return false; const dx = p.x - c.x, dz = p.z - c.z, a = dx * c.fx + dz * c.fz, s = dz * c.fx - dx * c.fz, way = Math.sign(c.v) || 1, ahead = 2.7 + Math.min(14, Math.abs(c.v) * 1.3); if (a * way > ahead || a * way < -2.7 || Math.abs(s) > 1.75) return false;
+    const g = (s < 0 ? -1 : 1) * Math.min(1.8 - Math.abs(s), dt * (Math.abs(a) < 2.8 ? 9 : 3.6)); p.x -= c.fz * g; p.z += c.fx * g; p.step += dt * 9; const y = this.level.at(p.x, p.z); if (!isNaN(y)) p.y = y + .13; return true;
+  }
   private walk(p: Person, dt: number) {
+    if (this.dodge(p, dt)) return;
     const l = p.l; if (p.stand > 0) { p.stand -= dt; p.step += dt * .8; } const go = p.stand > 0 ? 0 : p.v; let ax = l[p.i * 2 - 2], az = l[p.i * 2 - 1], bx = l[p.i * 2], bz = l[p.i * 2 + 1], L = Math.hypot(bx - ax, bz - az) || .01; p.t += p.d * go * dt / L;
     if (p.t > 1 || p.t < 0) { const j = p.i + p.d; if (j < 1 || j >= l.length / 2) { p.d = -p.d; p.t = Math.max(0, Math.min(1, p.t)); } else { p.i = j; p.t = p.d > 0 ? 0 : 1; ax = l[j * 2 - 2]; az = l[j * 2 - 1]; bx = l[j * 2]; bz = l[j * 2 + 1]; L = Math.hypot(bx - ax, bz - az) || .01; } }
     const ux = (bx - ax) / L, uz = (bz - az) / L, tx = ax + (bx - ax) * p.t - uz * p.side, tz = az + (bz - az) * p.t + ux * p.side, e = Math.hypot(tx - p.x, tz - p.z) > 3 ? 1 : Math.min(1, dt * 5); p.x += (tx - p.x) * e; p.z += (tz - p.z) * e; const g = this.level.at(p.x, p.z); if (!isNaN(g)) p.y = g + .13;

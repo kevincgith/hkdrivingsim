@@ -129,7 +129,7 @@ export class App {
   }
   /** Main line and detail line for an exit, with bans spelled out. */
   exitName(x: Exit): [string, string] { const main: Name = x.name.en && !x.dup ? x.name : x.to, sub: string[] = []; if (x.status === 'banned') sub.push(t('banned') + (x.ban?.pt ? ` ${t('parttime')}` : '')); if (x.status === 'prohibited') sub.push(t('prohibited')); if (x.status === 'ok') sub.push(turnText(x.turn)); if (x.dup) sub.push(getLang() === 'zh' ? `經${nm(x.name)}` : `by ${x.name.en}`); else if (x.to.en && x.name.en) sub.push(getLang() === 'zh' ? `往${x.to.zh || x.to.en}` : `to ${x.to.en}`); if (x.route) sub.push(getLang() === 'zh' ? `${x.route} 號幹線` : `Route ${x.route}`); return [nm(main), sub.join(getLang() === 'zh' ? '，' : ', ')]; }
-  private minimap() { const c = this.en.car; this.radar.draw($('#mini canvas') as HTMLCanvasElement, { x: c.x, z: c.z, h: c.h, v: Math.abs(c.v) / (80 / 3.6), route: this.routePath, end: this.end }); }
+  private minimap() { const c = this.en.car; this.radar.draw($('#mini canvas') as HTMLCanvasElement, { x: c.x, z: c.z, h: c.h, v: Math.min(1, Math.abs(c.v) / (80 / 3.6)), route: this.routePath, end: this.end }); }
   /** A soft cover while the streets at a new place arrive, so they are not seen being put together. Clicks and keys pass through it. */
   private veil(dt: number) { const o = $('#veil'), c = this.en.car, here = this.en.view === 'bird' || (this.en.city.has(c.x, c.z) && this.en.city.squares.size > 1); this.veilT = here ? 0 : this.veilT - dt; o.hidden = false; o.classList.toggle('on', this.veilT > 0); }
   /** Opens Google Street View at this spot and heading, in a new tab. A plain link: no key, and nothing is copied into the map. */

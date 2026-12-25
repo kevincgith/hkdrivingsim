@@ -24,15 +24,15 @@ export function blocks(m: Mesh, x0: number, z0: number): Mesh {
   for (let k = 0; k < B * B; k++) { if (n[k] === n[k + 1]) continue; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = n[k] * 3; j < n[k + 1] * 3; j++) for (let d = 0; d < 3; d++) { const v = m.p[i[j] * 3 + d]; if (v < lo[d]) lo[d] = v; if (v > hi[d]) hi[d] = v; } s.push(n[k] * 3, (n[k + 1] - n[k]) * 3, ...lo.map((v, d) => (v + hi[d]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); }
   return { ...m, i, s: new Float32Array(s) };
 }
-const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
+const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WORN = [126, 122, 117], GRIME = [108, 104, 98], PATCH = [115, 112, 108], GAP = [44, 45, 46], BARE = [176, 174, 167], CAPPED = [190, 188, 181], SHADY = [138, 137, 133], RAIL = [150, 154, 157], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
 
 /** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
-const STEEP = 4, BARE = 13, SEAWALL = [168, 164, 156];
+const STEEP = 2, ROCKY = 13, SEAWALL = [168, 164, 156];
 function terrain(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number, st: number) {
   const b = new Buf(), M = (N - 1) / st + 1, g = (i: number, j: number) => { const v = hs[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))]; return v === HOLE ? NaN : v === SEA ? 1.05 : v / 20; };
   // Pavers, green, pitch, sea, yard, sprayed-concrete slope, lawn, fresh water. Tones are blended with the cells around, so no edge follows the 5 m grid.
   const COL = [[186, 180, 172], [98, 128, 82], [112, 146, 96], [84, 96, 98], [150, 151, 149], [158, 158, 151], [116, 148, 92], [62, 88, 90]], kind = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let k = cv[j * N + i]; if (k === 7) k = 3; if (k === 8) k = 7; if (!k || k === 4) { const m = Math.hypot((g(i + 1, j) - g(i - 1, j)) || 0, (g(i, j + 1) - g(i, j - 1)) || 0); if (m > BARE) k = 5; else if (m > STEEP) k = 1; } kind[j * N + i] = k; }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let k = cv[j * N + i]; if (k === 7) k = 3; if (k === 8) k = 7; if (!k || k === 4) { const m = Math.hypot((g(i + 1, j) - g(i - 1, j)) || 0, (g(i, j + 1) - g(i, j - 1)) || 0); if (m > ROCKY) k = 5; else if (m > STEEP) k = 1; } kind[j * N + i] = k; }
   // The shore follows the 5 m grid in steps, so its corners are eased towards each other. Points on the edge of the square stay put, to meet the next square.
   const sx = new Float32Array(N * N), sz = new Float32Array(N * N), shore: number[] = []; for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; if (hs[k] === SEA && [1, -1, N, -N, N + 1, N - 1, 1 - N, -N - 1].some(o => hs[k + o] !== SEA && hs[k + o] !== HOLE)) shore.push(k); }
   if (st === 1 && shore.length) { const on = new Set(shore); for (let r = 0; r < 4; r++) { const nx: number[] = [], nz: number[] = []; for (const k of shore) { let x = 0, z = 0, n = 0; for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const o = k + q * N + p; if (!on.has(o)) continue; x += p + sx[o]; z += q + sz[o]; n++; } const f = n > 1 ? .7 : 0; nx.push(sx[k] * (1 - f) + (n ? x / n : 0) * f); nz.push(sz[k] * (1 - f) + (n ? z / n : 0) * f); } shore.forEach((k, i) => { sx[k] = Math.max(-.45, Math.min(.45, nx[i])); sz[k] = Math.max(-.45, Math.min(.45, nz[i])); }); } }
@@ -68,7 +68,7 @@ export const STYLES = 6;
 function buildings(d: Int16Array, x0: number, z0: number) {
   // The other four sets, one for each 250 m block, stand where Lands Department models exist, and are hidden once those have loaded.
   const sets = [0, 1, 2, 3, 4].map(() => Array.from({ length: STYLES }, () => new Buf())); let B = sets[0]; let k = 0, seed = 0;
-  const PAL = [[232, 224, 210], [214, 220, 222], [236, 222, 196], [226, 212, 206], [212, 220, 206], [240, 236, 228], [222, 202, 182], [206, 214, 224], [228, 206, 190], [226, 184, 168], [182, 204, 196], [238, 222, 184], [176, 192, 212], [206, 176, 158], [244, 243, 238], [198, 186, 172]], OLD = [[214, 204, 184], [196, 200, 192], [220, 196, 180], [206, 208, 204], [190, 180, 160], [214, 212, 196], [188, 200, 204], [168, 190, 176], [222, 178, 158], [226, 212, 172], [160, 152, 142], [232, 230, 222], [170, 182, 198]], ACCENT = [[176, 112, 92], [104, 138, 150], [196, 156, 96], [128, 146, 122], [150, 132, 124], [96, 110, 134]], TINT = [[214, 228, 236], [196, 214, 220], [222, 230, 226], [186, 204, 222]];
+  const PAL = [[232, 224, 210], [214, 220, 222], [236, 222, 196], [226, 212, 206], [212, 220, 206], [240, 236, 228], [222, 202, 182], [206, 214, 224], [228, 206, 190], [226, 184, 168], [182, 204, 196], [238, 222, 184], [176, 192, 212], [206, 176, 158], [244, 243, 238], [198, 186, 172]], OLD = [[214, 204, 184], [196, 200, 192], [220, 196, 180], [206, 208, 204], [190, 180, 160], [214, 212, 196], [188, 200, 204], [168, 190, 176], [222, 178, 158], [226, 212, 172], [160, 152, 142], [232, 230, 222], [170, 182, 198]], ACCENT = [[176, 112, 92], [104, 138, 150], [190, 168, 134], [128, 146, 122], [150, 132, 124], [96, 110, 134]], TINT = [[214, 228, 236], [196, 214, 220], [222, 230, 226], [186, 204, 222]];
   const wall = (b: Buf, A: Vector2, C: Vector2, y0: number, y1: number, n: number[], lo: number[], hi: number[], u: number, v0: number, v1: number, u0 = 0) => { u += u0; const a = b.v(A.x, y0, A.y, n[0], 0, n[1], lo, u0, v0); b.v(C.x, y0, C.y, n[0], 0, n[1], lo, u, v0); b.v(C.x, y1, C.y, n[0], 0, n[1], hi, u, v1); b.v(A.x, y1, A.y, n[0], 0, n[1], hi, u0, v1); b.i.push(a, a + 2, a + 1, a, a + 3, a + 2); };
   while (k < d.length) {
     const lo = d[k++] / 10, hi = d[k++] / 10, fl = d[k++], nr = d[k++], rings: Vector2[][] = [];
@@ -106,6 +106,7 @@ function rail(e: number): Pt[] {
 const other = (e: number, x: number, z: number, y: number, pad: number) => map.near(x, z, 9, y, 2).some(h => h.e !== e && h.d < map.edges[h.e].w / 2 + pad);
 
 function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, D: StreetFile | null) {
+  /** Pillars under flyovers, which the car can hit. */ const piers: number[] = [];
   const s = new Buf(), m = new Buf(), w = new Buf(), x = new Buf(), n = new Buf(), inT = (x: number, z: number) => Math.floor(x / TILE) === tx && Math.floor(z / TILE) === tz, up = [0, 1, 0];
   const ground = (x: number, z: number) => { const v = hs[Math.max(0, Math.min(N - 1, Math.round((z - tz * TILE) / TERRAIN_STEP))) * N + Math.max(0, Math.min(N - 1, Math.round((x - tx * TILE) / TERRAIN_STEP)))]; return v === HOLE ? NaN : v === SEA ? 1.1 : v / 20; };
   const at = (p: Pt, o: number, y = 0) => [p.x + p.rx * o, p.y + y, p.z + p.rz * o];
@@ -114,18 +115,40 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     const L = r[r.length - 1].s, T = Math.min(L, t); f = Math.max(0, f); if (T - f < .5) return; const cuts: [number, number][] = []; if (dash) for (let q = f; q + dash <= T; q += dash + gap) cuts.push([q, q + dash]); else cuts.push([f, T]);
     for (const [q0, q1] of cuts) { const P = [lerp(q0), ...r.filter(p => p.s > q0 + .1 && p.s < q1 - .1), lerp(q1)]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i]; if (inT((a.x + b.x) / 2, (a.z + b.z) / 2)) m.quad(at(a, o - w / 2, .03), at(a, o + w / 2, .03), at(b, o + w / 2, .03), at(b, o - w / 2, .03), up, c); } }
   };
+  // Flyovers: a deck with thin edges over a narrower beam, concrete barriers with a steel rail on the outside, a dirty strip where traffic never drives, and joints across the road. The shapes are typical ones, not measured.
+  const conc = new Buf(), metal = new Buf(), side = (P: number[][], uv: [number, number][], n: number[], c: number[]) => { const k = P.map((p, i) => conc.v(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[i][0], uv[i][1]))[0]; conc.i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const deckOf = (e: number, E: RoadMap['edges'][number], a: Pt, b: Pt, h: number, rx: number, rz: number) => {
+    const strip = (o0: number, y0: number, o1: number, y1: number, c: number[]) => { const l = Math.hypot(o1 - o0, y1 - y0) || 1, n = [rx * (y1 - y0) / l, -(o1 - o0) / l, rz * (y1 - y0) / l], u0 = a.s / 8, u1 = b.s / 8, v0 = (Math.abs(y1 - y0) > .1 ? y0 : o0) / 4, v1 = v0 + l / 4 * Math.sign(Math.abs(y1 - y0) > .1 ? y1 - y0 : o1 - o0); side([at(a, o0, y0), at(b, o0, y0), at(b, o1, y1), at(a, o1, y1)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], n, c); };
+    const inset = Math.min(1.7, h * .5), ends = [-h, h];
+    for (const g of [-1, 1]) {
+      const open = ![[a, 0], [b, 0], [a, .5]].some(([p, t]) => { const P = p as Pt, q = t as number, X = P.x + (b.x - P.x) * q + rx * (h + .2) * g, Z = P.z + (b.z - P.z) * q + rz * (h + .2) * g; return other(e, X, Z, P.y, 0); }); if (!open) continue;
+      const o = h * g, z = (k: number) => o - k * g, face = (k0: number, y0: number, k1: number, y1: number, c: number[]) => { if (g > 0) strip(z(k0), y0, z(k1), y1, c); else strip(z(k1), y1, z(k0), y0, c); };
+      face(.42, .1, .42, 0, BARE); face(.26, .34, .42, .1, BARE); face(.2, .84, .26, .34, BARE); face(0, .84, .2, .84, CAPPED); face(0, -.38, 0, .84, BARE); face(inset * .8, -.62, 0, -.38, SHADY); face(inset, -1.25, inset * .8, -.62, SHADY); ends[g < 0 ? 0 : 1] = z(inset);
+      { const [l, q] = g > 0 ? [z(.95), z(.42)] : [z(.42), z(.95)]; s.quad(at(a, l, .012), at(a, q, .012), at(b, q, .012), at(b, l, .012), up, GRIME); }
+      // The rail stands only on the outer edge, not on a barrier between two carriageways.
+      if (map.near((a.x + b.x) / 2 + rx * (h + 3) * g, (a.z + b.z) / 2 + rz * (h + 3) * g, 6, (a.y + b.y) / 2, 2.5).some(q => q.e !== e && map.edges[q.e].st === 1)) continue;
+      const n = [rx * g, 0, rz * g]; for (const y of [1.02, 1.22]) { metal.quad(at(a, z(.07), y), at(a, z(.07), y + .07), at(b, z(.07), y + .07), at(b, z(.07), y), n, RAIL); metal.quad(at(a, z(.13), y + .07), at(a, z(.07), y + .07), at(b, z(.07), y + .07), at(b, z(.13), y + .07), up, RAIL); }
+      for (let S = Math.ceil(a.s / 2.5) * 2.5; S < b.s; S += 2.5) { const t = (S - a.s) / (b.s - a.s || 1), P = (k: number, y: number, f: number) => [a.x + (b.x - a.x) * t + rx * z(k) + rz * f, a.y + (b.y - a.y) * t + y, a.z + (b.z - a.z) * t + rz * z(k) - rx * f]; metal.quad(P(.05, .82, -.05), P(.05, 1.29, -.05), P(.05, 1.29, .05), P(.05, .82, .05), n, RAIL); metal.quad(P(.15, .82, 0), P(.12, 1.29, 0), P(.05, 1.29, 0), P(.05, .82, 0), [rz, 0, -rx], RAIL); }
+    }
+    strip(ends[0], -1.25, ends[1], -1.25, SHADY); // underside
+    for (let S = Math.max(14, Math.ceil((a.s - 14) / 28) * 28 + 14); S < b.s && S < E.len - 8; S += 28) { if (S < a.s) continue; const t = (S - a.s) / (b.s - a.s || 1), P = (k: number, f: number) => [a.x + (b.x - a.x) * t + rx * k + rz * f, a.y + (b.y - a.y) * t + .016, a.z + (b.z - a.z) * t + rz * k - rx * f]; s.quad(P(-h + .42, -.32), P(h - .42, -.32), P(h - .42, .32), P(-h + .42, .32), up, PATCH); s.quad(P(-h + .42, -.05), P(h - .42, -.05), P(h - .42, .05), P(-h + .42, .05).map((v, i) => (i === 1 ? v + .003 : v)), up, GAP); }
+  };
+  /** A round column with a head that widens to carry the beam. */
+  const column = (p: { x: number; y: number; z: number; fx: number; fz: number }, g: number, h: number) => {
+    const R = h > 4.5 ? 1.05 : .8, T = p.y - 1.2, n = 14, ring = (y0: number, y1: number) => { let was = -1; for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2, c = Math.cos(t), q = Math.sin(t), u = i / n * R * 6.28 / 8, k = conc.v(p.x + c * R, y0, p.z + q * R, c, 0, q, BARE, u, y0 / 4); conc.v(p.x + c * R, y1, p.z + q * R, c, 0, q, BARE, u, y1 / 4); if (was >= 0) conc.i.push(was, was + 1, k + 1, was, k + 1, k); was = k; } }; ring(g - 1, T - .9);
+    const w = Math.max(R, h - Math.min(1.7, h * .5)), rx = -p.fz, rz = p.fx, Q = (k: number, y: number, f: number) => [p.x + rx * k + p.fx * f, y, p.z + rz * k + p.fz * f], D = R * .95;
+    for (const s of [-1, 1]) side([Q(-R, T - 1.3, D * s), Q(R, T - 1.3, D * s), Q(w, T, D * s), Q(-w, T, D * s)], [[0, 0], [R / 4, 0], [w / 4, .33], [-w / 8, .33]], [p.fx * s, 0, p.fz * s], BARE);
+    for (const s of [-1, 1]) side([Q(R * s, T - 1.3, -D), Q(R * s, T - 1.3, D), Q(w * s, T, D), Q(w * s, T, -D)], [[0, 0], [.25, 0], [.25, .4], [0, .4]], [rx * s * .7, -.7, rz * s * .7], SHADY); side([Q(-R, T - 1.3, -D), Q(R, T - 1.3, -D), Q(R, T - 1.3, D), Q(-R, T - 1.3, D)], [[0, 0], [.2, 0], [.2, .3], [0, .3]], [0, -1, 0], SHADY);
+  };
   const round = new Set<number>(); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const e of byTile.get(`${tx + i}_${tz + j}`) ?? []) if (map.edges[e].st === 2) round.add(e); const clear = () => { if (round.size) dig(map, round, hs, N, tx * TILE, tz * TILE); }; clear();
   for (const e of byTile.get(key) ?? []) {
     const E = map.edges[e], r = rail(e), h = E.w / 2; if (D && E.st === 0) continue; if (E.st === 2) tunnel(e, r, { map, s, x, ground, inT, other });
     for (let i = 1; i < r.length; i++) {
-      const a = r[i - 1], b = r[i]; if (!inT((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const n1 = [-a.rx, 0, -a.rz], n2 = [a.rx, 0, a.rz], th = E.st === 1 ? 1.2 : E.st === 0 ? 1.6 : 0;
-      if (E.st !== 2) s.quad(at(a, -h), at(a, h), at(b, h), at(b, -h), up, ASPHALT);
-      if (th) { s.quad(at(a, -h, -th), at(a, -h), at(b, -h), at(b, -h, -th), n1, DECK); s.quad(at(a, h), at(a, h, -th), at(b, h, -th), at(b, h), n2, DECK); }
+      const a = r[i - 1], b = r[i]; if (!inT((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const n1 = [-a.rx, 0, -a.rz], n2 = [a.rx, 0, a.rz], th = E.st === 0 ? 1.6 : 0;
+      if (E.st !== 2) s.quad(at(a, -h), at(a, h), at(b, h), at(b, -h), up, E.st === 1 ? WORN : ASPHALT);
+      if (th && E.st === 0) { s.quad(at(a, -h, -th), at(a, -h), at(b, -h), at(b, -h, -th), n1, DECK); s.quad(at(a, h), at(a, h, -th), at(b, h, -th), at(b, h), n2, DECK); }
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mz = (a.z + b.z) / 2, rx = (a.rx + b.rx) / 2, rz = (a.rz + b.rz) / 2;
-      if (E.st === 1) {
-        s.quad(at(a, h, -th), at(a, -h, -th), at(b, -h, -th), at(b, h, -th), [0, -1, 0], CEIL);
-        for (const g of [-1, 1]) if (![[a, 0], [b, 0], [a, .5]].some(([p, t]) => { const P = p as Pt, q = t as number, X = P.x + (b.x - P.x) * q + rx * (h + .2) * g, Z = P.z + (b.z - P.z) * q + rz * (h + .2) * g; return other(e, X, Z, P.y, 0); })) { const o = h * g, w = .22 * -g; s.quad(at(a, o + w), at(a, o + w, .85), at(b, o + w, .85), at(b, o + w), [-rx * g, 0, -rz * g], DECK); s.quad(at(b, o), at(b, o, .85), at(a, o, .85), at(a, o), [rx * g, 0, rz * g], DECK); s.quad(at(a, o, .85), at(a, o + w, .85), at(b, o + w, .85), at(b, o, .85), up, DECK); }
-      }
+      if (E.st === 1) deckOf(e, E, a, b, h, rx, rz);
       if (E.st === 2) {
         // The tunnel itself is built above. Where the height model has a hole, a lid keeps the sky out.
         const H = 5.4;
@@ -140,7 +163,7 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
           const [A1, B1] = g > 0 ? [a, b] : [b, a]; // keeps both sides facing up and out
           w.quad(at(A1, o), at(A1, o, K), at(B1, o, K), at(B1, o), [-c.rx * g, 0, -c.rz * g], KERB, .5); w.quad(at(A1, o, K), at(A1, k, K), at(B1, k, K), at(B1, o, K), up, KERB, .5); w.quad(at(A1, k, K), at(A1, f, K), at(B1, f, K), at(B1, k, K), up, PAVE, .5); w.quad(at(A1, f, K), at(A1, f, -.9), at(B1, f, -.9), at(B1, f, K), [c.rx * g, 0, c.rz * g], KERB, .5); } } }
     // The great bridges hang clear of the water: no pillars where a road is more than 48 m above the sea.
-    if (E.st === 1) for (let S = 14; S < E.len - 8; S += 28) { const p = map.pose(e * 2, S); if (!inT(p.x, p.z)) continue; const g = ground(p.x, p.z); if (isNaN(g) || p.y - g < 4.5 || (g < 1.5 && p.y > 48) || map.near(p.x, p.z, 9).some(q => q.e !== e && q.y < p.y - 2 && q.d < map.edges[q.e].w / 2 + 1)) continue; const c = 0.8; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = [-z, x]; const P = (k: number, y: number) => [p.x + x * c + t[0] * c * k, y, p.z + z * c + t[1] * c * k]; s.quad(P(-1, g - 1), P(1, g - 1), P(1, p.y - 1.1), P(-1, p.y - 1.1), [x, 0, z], DECK); } }
+    if (E.st === 1) for (let S = 14; S < E.len - 8; S += 28) { const p = map.pose(e * 2, S); if (!inT(p.x, p.z)) continue; const g = ground(p.x, p.z); if (isNaN(g) || p.y - g < 4.5 || (g < 1.5 && p.y > 48) || map.near(p.x, p.z, 9).some(q => q.e !== e && q.y < p.y - 2 && q.d < map.edges[q.e].w / 2 + 1)) continue; const c = 0.8; { const q = [[-c, -c], [c, -c], [c, c], [-c, c]]; for (let i = 0; i < 4; i++) piers.push(p.x + q[i][0], p.z + q[i][1], p.x + q[(i + 1) % 4][0], p.z + q[(i + 1) % 4][1], g - 1, p.y - 1.1); } column(p, g, h); }
     // Markings that the data supports: a divider between opposite directions, recorded lanes, direction arrows and no-stopping lines.
     if (D && E.st === 1) continue; const trim = Math.min(E.len * .3, h + 1.5);
     if (!E.ow && E.len > 12) line(r, 0, .14, WHITE, trim, E.len - trim, 2, 4);
@@ -160,9 +183,24 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     // On a slope, small pieces that stop at the road edge, so the bank never lies over the lower road.
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = x + i * .25, v = z + j * .25; if (paved(u + .125, v + .125)) continue; const Q = patch(u - .06, v - .06, .37); s.quad(Q[0], Q[1], Q[2], Q[3], up, DECK); }
   }
-  const f = new Buf(), g = new Buf(), q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot } = D ? streets(D, shapes, atlas, stops, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, n, l0, l1 }, faces[key]) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array() };
+  const f = new Buf(), g = metal, q = new Buf(), l0 = new Buf(), l1 = new Buf(), { tr, sig, bays, foot, solid } = D ? streets(D, shapes, atlas, stops, map, tx, tz, hs, cv, N, { s, w, m, f, g, q, n, l0, l1 }, faces[key]) : { tr: new Float32Array(), sig: new Float32Array(), bays: new Float32Array(), foot: new Float32Array(), solid: [] as number[] };
   clear(); /* the street builder levels the land once more */ if (round.size) hill(map, w, hs, N, tx * TILE, tz * TILE, (i, j) => cv[j * N + i] > 0);
-  return { r: s.out(), m: m.out(), w: w.out(), x: x.out(), n: n.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays, foot };
+  return { c: conc.out(), r: s.out(), m: m.out(), w: w.out(), x: x.out(), n: n.out(), f: f.out(), g: g.out(), q: q.out(), l0: l0.out(), l1: l1.out(), tr, sig, bays, foot, solid: solid.concat(piers) };
+}
+
+/** Where tarmac (1) and raised pavement (2) are drawn, on a grid of 1 m. */
+function paving(D: StreetFile | null) {
+  const n = TILE, m = new Uint8Array(n * n); if (!D) return m;
+  const fill = (ps: number[][][] | undefined, v: number) => { for (const p of ps ?? []) { const R = p.map(l => { const r: number[] = []; let a = 0, b = 0; for (let i = 0; i < l.length; i += 2) { a += l[i]; b += l[i + 1]; r.push(a / 100, b / 100); } return r; }); let lo = n, hi = 0; for (let i = 1; i < (R[0]?.length ?? 0); i += 2) { lo = Math.min(lo, R[0][i]); hi = Math.max(hi, R[0][i]); }
+    for (let j = Math.max(0, Math.floor(lo)); j <= Math.min(n - 1, hi); j++) { const z = j + .5, c: number[] = []; for (const r of R) for (let i = 0, q = r.length - 2; i < r.length; q = i, i += 2) if (r[i + 1] > z !== r[q + 1] > z) c.push(r[i] + (z - r[i + 1]) / (r[q + 1] - r[i + 1]) * (r[q] - r[i])); c.sort((a, b) => a - b); for (let k = 0; k + 1 < c.length; k += 2) for (let i = Math.max(0, Math.ceil(c[k] - .5)); i <= Math.min(n - 1, c[k + 1] - .5); i++) m[j * n + i] = v; } } };
+  fill(D.walkFill ?? D.walk, 2); fill(D.med, 2); fill(D.strip, 2); fill(D.roadFill ?? D.road, 1); return m;
+}
+/** Outer walls of the buildings, for the car to run into. Left open where a road or its tarmac passes through. */
+function walls(d: Int16Array, x0: number, z0: number, pave: Uint8Array) {
+  const o: number[] = []; let k = 0; const through = (x: number, z: number) => { const i = Math.floor(x - x0), j = Math.floor(z - z0); return (i >= 0 && j >= 0 && i < TILE && j < TILE && pave[j * TILE + i] === 1) || map.near(x, z, 14).some(h => h.d < map.edges[h.e].w / 2 + .3); };
+  while (k < d.length) { const lo = d[k++] / 10, hi = d[k++] / 10; k++; const nr = d[k++]; for (let r = 0; r < nr; r++) { const n = d[k++], q: number[][] = []; for (let i = 0; i < n; i++) q.push([x0 + d[k++] / 10, z0 + d[k++] / 10]); if (r) continue;
+    for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) continue; const m = Math.ceil(L / 2.5); let s = -1; for (let t = 0; t <= m; t++) { const open = t < m && !through(a[0] + (b[0] - a[0]) * (t + .5) / m, a[1] + (b[1] - a[1]) * (t + .5) / m); if (open && s < 0) s = t; else if (!open && s >= 0) { o.push(a[0] + (b[0] - a[0]) * s / m, a[1] + (b[1] - a[1]) * s / m, a[0] + (b[0] - a[0]) * t / m, a[1] + (b[1] - a[1]) * t / m, lo - 2, hi); s = -1; } } } } }
+  return o;
 }
 
 self.onmessage = async (ev: MessageEvent) => {
@@ -176,10 +214,10 @@ self.onmessage = async (ev: MessageEvent) => {
   try {
     const r = await get(`${base}t/${q.key}.bin`); if (!r.ok) throw new Error(String(r.status)); const b = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const [N, L] = new Int32Array(b, 0, 2), hs = new Int16Array(b, 8, N * N), bd = new Int16Array(b.slice(8 + N * N * 2, 8 + N * N * 2 + L * 2)), land = new Uint8Array(b, 8 + N * N * 2 + L * 2, N * N), cv = land.map(v => (v === 4 ? 0 : v)) /* only the ground colour tells yards from paving */, [tx, tz] = q.key.split('_').map(Number);
-    const D: StreetFile | null = real.has(q.key) ? await get(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE, own), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const blds = Object.fromEntries(buildings(bd, tx * TILE, tz * TILE).map((m, i) => ['b' + i, m])); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, land, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, land, N, tx * TILE, tz * TILE, 4), ...blds, ...st, tr: tr0, hs: hs.slice() };
+    const D: StreetFile | null = real.has(q.key) ? await get(`${base}s/${q.key}.bin`).then(r => { if (!r.ok) throw new Error(`streets ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json(); }) : null, { tr: own, solid: posts, ...st } = roads(q.key, tx, tz, hs, cv, N, D), wild = trees(hs, cv, N, tx * TILE, tz * TILE, own), tr0 = new Float32Array(own.length + wild.length); tr0.set(own); tr0.set(wild, own.length); const blds = Object.fromEntries(buildings(bd, tx * TILE, tz * TILE).map((m, i) => ['b' + i, m])); const o: Record<string, Mesh | Int16Array | Float32Array> = { t: terrain(hs, land, N, tx * TILE, tz * TILE, 1), t2: terrain(hs, land, N, tx * TILE, tz * TILE, 4), ...blds, ...st, tr: tr0, hs: hs.slice() }; const pave = paving(D); o.pave = pave as any; o.solid = new Float32Array(posts.concat(walls(bd, tx * TILE, tz * TILE, pave)));
     if (map.edges.some(e => e.st === 2 && (byTile.get(q.key) ?? []).includes(e.i))) { const t = o.t as Mesh; t.i = sweep(map, t.p, t.i); }
-    for (const k of ['t', 'm', 'w', 'r', 'x', 'f', 'g']) o[k] = blocks(o[k] as Mesh, tx * TILE, tz * TILE);
-    const tr: ArrayBuffer[] = []; for (const v of Object.values(o)) if (v instanceof Int16Array || v instanceof Float32Array) tr.push(v.buffer as ArrayBuffer); else for (const a of Object.values(v)) tr.push(a.buffer as ArrayBuffer);
+    for (const k of ['t', 'm', 'w', 'r', 'c', 'x', 'f', 'g']) o[k] = blocks(o[k] as Mesh, tx * TILE, tz * TILE);
+    const tr: ArrayBuffer[] = []; for (const v of Object.values(o)) if (v instanceof Int16Array || v instanceof Float32Array || (v as any) instanceof Uint8Array) tr.push((v as Float32Array).buffer as ArrayBuffer); else for (const a of Object.values(v)) tr.push(a.buffer as ArrayBuffer);
     (postMessage as any)({ key: q.key, ...o }, tr);
   } catch (e) { postMessage({ key: q.key, error: String(e) }); }
 };
