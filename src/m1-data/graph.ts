@@ -81,9 +81,18 @@ export class RoadMap {
   laneOffset(d: Dir, s = 0) { const e = this.edges[d >> 1], [a, b] = this.span(d, s); return e.ow ? (e.ln && e.ln > 1 ? a + (b - a) / e.ln / 2 : (a + b) / 2) : a + (b - a) / 4; }
   /** The strip of tarmac a road may use at this point, from left to right of its recorded line as seen by the driver. */
   span(d: Dir, s: number): [number, number] {
-    const e = this.edges[d >> 1]; if (e.st !== 1 || !this.decks[e.i]) return this.strip(d, s, this.spans); const [a, b] = this.strip(d, s, this.decks), n = Math.max(1, e.ln ?? 1, e.ow ? 1 : 2);
+    const e = this.edges[d >> 1]; if (e.st !== 1 || !this.decks[e.i]) return this.strip(d, s, this.spans); let [a, b] = this.strip(d, s, this.decks); const n = Math.max(1, e.ln ?? 1, e.ow ? 1 : 2);
+    if (this.spans[e.i]) { const [l, r] = this.strip(d, s, this.spans); a = Math.max(a, l); b = Math.min(b, r); } // a central railing stands on the deck
     // Lanes on a flyover keep clear of the barriers, and are no wider than real ones, so they stay in the middle of a broad deck.
     const m = (a + b) / 2, w = Math.min(Math.max(b - a - 1, Math.min(e.w, b - a)), n * 3.7) / 2; return [m - w, m + w]; }
+  /** Whether a raised railing from (ax, az) to (bx, bz) is the central one of a flyover: traffic runs the other way on its far side, or another road does further off.
+   * With `clear` given, it must also stand that far from every lane. */
+  central(ax: number, az: number, bx: number, bz: number, clear?: number): boolean {
+    const L = Math.hypot(bx - ax, bz - az) || 1, x = (ax + bx) / 2, z = (az + bz) / 2, nx = -(bz - az) / L, nz = (bx - ax) / L, up = this.near(x, z, 12).filter(h => this.edges[h.e].st === 1); if (!up.length) return false;
+    const w = up.filter(h => Math.abs(h.y - up[0].y) < 1.5).map(h => { const f = this.pose(h.e * 2, h.s); return { h, across: nx * f.fx + nz * f.fz, way: Math.sign(nz * f.fx - nx * f.fz), to: (h.x - x) * nx + (h.z - z) * nz, out: this.out(h), ow: this.edges[h.e].ow }; }).filter(q => Math.abs(q.across) < .5); if (!w.length || w[0].h.d < 1) return false;
+    const l = w.filter(q => q.to > 0), r = w.filter(q => q.to < 0), apart = Math.min(...w.map(q => q.out)) < .3 && l.some(p => r.some(q => p.ow && q.ow && p.way !== q.way)), beside = w[0].h.d > 1.5 && l.some(q => q.out < 1) && r.some(q => q.out < 1); if (!apart && !beside) return false;
+    return clear === undefined || w.every(({ h }) => { const [a, b] = this.span(h.e * 2, h.s), o = h.d * h.side; return o < a - clear || o > b + clear; });
+  }
   /** From edge to edge of the deck of a raised road, left and right of its recorded line. */
   deck(e: number, s: number): [number, number] { return this.strip(e * 2, s, this.decks); }
   /** How far a place found by near() lies outside that road; negative inside it. */
