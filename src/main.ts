@@ -1,11 +1,11 @@
 import './m8-app/style.css';
-import { loadRoads } from './m1-data/graph';
+import { loadRoads, loadSpans } from './m1-data/graph';
 import { App } from './m8-app/app';
 import { h } from './m8-app/dom';
 import { t } from './m8-app/i18n';
 const base = `${import.meta.env.BASE_URL}data/`;
 try {
-  const map = await loadRoads(base + 'roads.bin');
+  const [map, spans] = await Promise.all([loadRoads(base + 'roads.bin'), loadSpans(base + 'lanes.bin').catch(() => ({}))]); map.spans = spans;
   // The 3D engine is a separate download, fetched when driving starts.
   const app = new App(map, async () => { const [{ Engine }, { Controls }, { Labels }] = await Promise.all([import('./m3-car/engine'), import('./m3-car/controls'), import('./m4-guide/signs')]); return [new Engine(document.querySelector<HTMLCanvasElement>('#world')!, map, base), new Controls(document.body), new Labels(map)]; });
   (window as any).sim = app;

@@ -41,10 +41,15 @@ export class Traffic {
   /** The part of the road this direction may use. Where cars are parked along one side only, both directions move over and share what is left. */
   private room(d: number): [number, number] { const e = this.map.edges[d >> 1], t = this.taken.get(d >> 1) ?? [0, 0], [l, r] = d & 1 ? [t[1], t[0]] : t; return [-e.w / 2 + l, e.ow ? e.w / 2 - r : (l - r) / 2]; }
   private lanes(d: number) { const e = this.map.edges[d >> 1], [a, b] = this.room(d), n = Math.floor((b - a) / 2.9); return Math.max(1, Math.min(5, e.ow && e.ln ? Math.min(e.ln, n) : n)); }
-  private offset(d: number, lane: number) { const n = this.lanes(d), [a, b] = this.room(d); return a + (Math.min(lane, n - 1) + .5) * (b - a) / n; }
+  private offset(d: number, lane: number, s: number) {
+    const e = this.map.edges[d >> 1], n = this.lanes(d); let [a, b] = this.map.span(d, s); const t = this.taken.get(d >> 1) ?? [0, 0], [l, r] = d & 1 ? [t[1], t[0]] : t; if (l) a = Math.max(a, l - e.w / 2); if (r) b = Math.min(b, e.w / 2 - r); if (!e.ow) b = (a + b) / 2; return a + (Math.min(lane, n - 1) + .5) * (b - a) / n;
+  }
+  /** Two-way lanes too narrow for two cars to pass, by the survey. */
+  private slim = new Map<number, boolean>();
+  private narrow(e: number) { let v = this.slim.get(e); if (v === undefined) { const E = this.map.edges[e], l = this.map.spans[e]; let w = E.w; if (l) for (let i = 0; i < l.length; i += 2) w = Math.min(w, E.w + (l[i + 1] - l[i]) / 10); v = !E.ow && w < 4.6; this.slim.set(e, v); } return v; }
   /** Red urban taxis, green ones for the New Territories and blue ones for Lantau. Red ones may not serve south Lantau. How many of each is a guess. */
   private cab(e: number, at: { x: number; z: number }) { const w = this.map.place(e).den, r = Math.random(), lantau = /^Islands/.test(w) && at.x < -11500; if (lantau) return at.z > 400 || r < .3 ? CABS[2] : r < .6 ? CABS[1] : CABS[0]; return CABS[/^(North|Tai Po|Yuen Long|Tuen Mun)/.test(w) ? +(r < .75) : /^Sai Kung/.test(w) ? +(r < .3) : 0]; }
-  private fits(d: number, kind: number) { const e = this.map.edges[d >> 1], [a, b] = this.room(d); return b - a > (kind === 2 ? 3 : 2.25) && (kind !== 2 || e.w > 6); }
+  private fits(d: number, kind: number) { const e = this.map.edges[d >> 1], [a, b] = this.room(d); return b - a > (kind === 2 ? 3 : 2.25) && !this.narrow(d >> 1) && (kind !== 2 || e.w > 6); }
   /** The strip between the following camera and the car. Vehicles in it are not drawn, so none can block the whole view. They still drive on. */
   private sight: Body | null = null;
   hideNear(eye: { x: number; y: number; z: number } | null, car: Car) { if (!eye) { this.sight = null; return; } const L = Math.max(1, Math.hypot(eye.x - car.x, eye.z - car.z) - 2.2), h = Math.atan2(car.x - eye.x, eye.z - car.z), k = L / 2; this.sight = { x: eye.x + Math.sin(h) * k, y: car.y, z: eye.z - Math.cos(h) * k, h, L: L + 1, W: 1.4 }; }
@@ -59,7 +64,7 @@ export class Traffic {
   private len(d: number, kind: number) { return kind === 5 ? this.tracks[d].len : this.map.edges[d >> 1].len; }
   private pose(kind: number, d: number, s: number, lane: number) {
     if (kind === 5) { const t = this.tracks[d]; s = Math.max(0, Math.min(t.len, s)); let i = 1; while (i < t.c.length - 1 && t.c[i] < s) i++; const a = i * 2 - 2, k = (s - t.c[i - 1]) / (t.c[i] - t.c[i - 1] || 1), dx = t.p[a + 2] - t.p[a], dz = t.p[a + 3] - t.p[a + 1]; return { x: t.p[a] + dx * k, z: t.p[a + 1] + dz * k, y: NaN, h: Math.atan2(dx, -dz), p: 0 }; }
-    const e = this.map.edges[d >> 1], q = this.map.pose(d, Math.max(0, Math.min(e.len, s))), o = this.dodge(d, s, this.offset(d, lane), kind); return { x: q.x - q.fz * o, z: q.z + q.fx * o, y: q.y, h: Math.atan2(q.fx, -q.fz), p: Math.atan(q.slope) };
+    const e = this.map.edges[d >> 1], q = this.map.pose(d, Math.max(0, Math.min(e.len, s))), o = this.dodge(d, s, this.offset(d, lane, s), kind); return { x: q.x - q.fz * o, z: q.z + q.fx * o, y: q.y, h: Math.atan2(q.fx, -q.fz), p: Math.atan(q.slope) };
   }
   private floor(m: Mover, y: number) { if (m.kind !== 5 && this.map.edges[m.dir >> 1].st !== 0) return y; const g = this.level.at(m.x, m.z); return isNaN(g) ? (isNaN(y) ? m.y : y) : g; }
   private body(m: Mover): Body { return { x: m.x, y: m.y, z: m.z, h: m.h, L: KINDS[m.kind].len, W: KINDS[m.kind].wid }; }

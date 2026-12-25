@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 ## Adding a district
 
 1. In `src/config/areas.ts`, add an entry with an outline and `enabled: true`.
-2. Run `npm run data:build`, then `npm run basemap:fetch` (it reads the sheet list from the roads just built), then `npm run data:build` again, `npm run streets:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
+2. Run `npm run data:build`, then `npm run basemap:fetch` (it reads the sheet list from the roads just built), then `npm run data:build` again, `npm run streets:build`, `npm run lanes:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
 3. Run `npm test` and `npm run test:drive`.
 
 ## Layout
@@ -67,7 +67,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 
 ### Real streets and buildings
 
-- `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed.
+- `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed. Then run `npm run lanes:build`, which measures where the kerbs lie so that traffic keeps to the tarmac.
 - `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` makes photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`. Add `--bridges` to fetch the footbridges of a sheet.
 - Sheets in use: 11-SW-8D, 10D, 13C, 14B, 15A, 15B, 23D and 15-NW-4A.
 - `npm run trees:fetch` gets the Highways Department's tree records (about 1.3 MB). Run it before `npm run streets:build`.

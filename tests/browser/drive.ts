@@ -3,6 +3,7 @@ import { open, page } from './lib';
 const SPOTS: [string, number, number][] = [['Central', -1050, -900], ['Wan Chai', 1100, -430], ['Causeway Bay', 2250, -550], ['The Peak', -1350, 1000], ['Aberdeen', -400, 3500], ['Tsim Sha Tsui', 1040, -2560], ['Mong Kok', 741, -4864], ['Kwun Tong', 6581, -4110], ['Tsuen Wan', -5021, -11058], ['Sha Tin', 2456, -11965], ['Sai Kung', 10952, -12078], ['Tung Chung', -23209, -1529], ['Tuen Mun', -19507, -13045], ['Yuen Long', -13937, -18913], ['Sheung Shui', -3541, -25550], ['Tai Po', 446, -19254]], SEC = Number(process.argv[2] ?? 120);
 const run = async ([name, x, z]: [string, number, number]) => {
   const o = await open(false, 5300 + SPOTS.findIndex(s => s[0] === name)), { p, errors } = await page(o.browser, o.url, 640, 400); await p.waitForFunction('window.sim&&sim.en&&!sim.en.asleep', null, { timeout: 60000 });
+  p.on('framenavigated', f => { if (f === p.mainFrame()) errors.push('the page reloaded, so this was not a drive here'); });
   await p.evaluate(`sim.en.car.reset(${x},${z})`); await p.waitForTimeout(400); await p.waitForFunction('window.sim&&sim.en&&sim.en.city.busy===0&&sim.en.city.squares.size>3', null, { timeout: 60000 });
   const r: any = await p.evaluate(`(async()=>{
     const T=await import('/@id/three'),en=sim.en,m=sim.map,c=en.car,tr=en.traffic; en.asleep=true; const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),LEN=[4.5,4.3,11.5,6.8,5.4,8.7],WID=[1.74,1.74,2.5,2.05,1.85,2];

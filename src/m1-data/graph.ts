@@ -8,11 +8,15 @@ export interface Pose { x: number; y: number; z: number; fx: number; fz: number;
 export interface Hit { e: number; s: number; d: number; side: number; y: number; x: number; z: number }
 export interface Name { en: string; zh: string }
 
+/** Metres between the cross-sections in lanes.bin. */
+export const SPAN = 6;
 const CELL = 40, key = (i: number, j: number) => (i + 2048) * 4096 + j + 2048;
 
 export class RoadMap {
   edges: Edge[]; nodes: RoadFile['nodes']; at: number[][]; places: RoadFile['places']; meta: RoadFile['meta']; tiles: Set<string>;
   bans = new Map<string, RawTurn>(); longBans: { dirs: Dir[]; t: RawTurn }[] = []; nsrOf = new Map<number, RawNsr[]>();
+  /** For roads whose recorded width does not fit the kerbs: how far each side of the usable tarmac is from the recorded one, in decimetres, every SPAN metres. */
+  spans: Record<number, number[]> = {};
   private grid = new Map<number, number[]>(); private names: RoadFile['names'];
 
   constructor(f: RoadFile) {
@@ -70,8 +74,10 @@ export class RoadMap {
     out.fx = (p[k] - p[k - 3]) / l * g; out.fz = (p[k + 2] - p[k - 1]) / l * g; out.slope = (p[k + 1] - p[k - 2]) / l * g; return out;
   }
   /** Sideways offset, positive to the right, of the lane a left-driving car should use. */
-  laneOffset(d: Dir) { const e = this.edges[d >> 1]; if (!e.ow) return -e.w / 4; return e.ln && e.ln > 1 ? -(e.w / 2 - e.w / e.ln / 2) : 0; }
-  lanePose(d: Dir, s: number): Pose { const p = this.pose(d, s), o = this.laneOffset(d); p.x += -p.fz * o; p.z += p.fx * o; return p; }
+  laneOffset(d: Dir, s = 0) { const e = this.edges[d >> 1], [a, b] = this.span(d, s); return e.ow ? (e.ln && e.ln > 1 ? a + (b - a) / e.ln / 2 : (a + b) / 2) : a + (b - a) / 4; }
+  /** The strip of tarmac a road may use at this point, from left to right of its recorded line as seen by the driver. */
+  span(d: Dir, s: number): [number, number] { const e = this.edges[d >> 1], H = e.w / 2, l = this.spans[d >> 1]; if (!l) return [-H, H]; const n = l.length / 2 - 1, q = Math.max(0, Math.min(n, ((d & 1 ? e.len - s : s) / e.len) * n)), i = Math.min(n - 1, Math.floor(q)), t = q - i, a = -H + (l[i * 2] * (1 - t) + l[i * 2 + 2] * t) / 10, b = H + (l[i * 2 + 1] * (1 - t) + l[i * 2 + 3] * t) / 10; return d & 1 ? [-b, -a] : [a, b]; }
+  lanePose(d: Dir, s: number): Pose { const p = this.pose(d, s), o = this.laneOffset(d, s); p.x += -p.fz * o; p.z += p.fx * o; return p; }
 
   /** Roads within r metres, nearest first. With y given, roads on another level are left out. */
   near(x: number, z: number, r: number, y?: number, dy = 3.2): Hit[] {
@@ -91,3 +97,4 @@ export async function loadRoads(url: string): Promise<RoadMap> {
   const r = await get(url); if (!r.ok) throw new Error(`Map data missing (${r.status}). Run npm run data:fetch, then npm run data:build.`);
   return new RoadMap(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json());
 }
+export async function loadSpans(url: string): Promise<RoadMap['spans']> { const r = await get(url); return r.ok ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json() : {}; }

@@ -81,11 +81,13 @@ export class Car {
   }
   private follow(dt: number) {
     const { map } = this, hits = map.near(this.x, this.z, 16, this.y, 3); this.touching = false; let best: Hit | undefined, bc = 1e9; const cur = this.edge >= 0 ? map.edges[this.edge] : undefined;
-    const cost = (h: Hit) => { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), al = Math.abs(p.fx * this.fx + p.fz * this.fz), joined = !cur || cur.i === e.i || e.a === cur.a || e.b === cur.b || e.a === cur.b || e.b === cur.a; return Math.max(0, h.d - e.w / 2) * 3 + h.d * .5 + (1 - al) * 7 + (cur?.i === e.i ? -.8 : 0) + (joined ? 0 : 6) - (this.prefer?.has(e.i) ? 5 : 0); };
-    const inside = hits.filter(h => h.d <= map.edges[h.e].w / 2 + .1); for (const h of inside.length ? inside : hits) { const c = cost(h); if (c < bc) { bc = c; best = h; } }
+    // Distances count from the tarmac as surveyed, which can lie well to one side of the recorded line. The car may use the surveyed and the recorded width.
+    const strip = (h: Hit) => { const H = map.edges[h.e].w / 2, [a, b] = map.edges[h.e].st === 0 && map.span ? map.span(h.e * 2, h.s) : [-H, H], o = h.d * h.side; return { off: Math.abs(o - (a + b) / 2), half: (b - a) / 2, lim: o > 0 ? Math.max(H, b) : Math.max(H, -a) }; };
+    const cost = (h: Hit) => { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), al = Math.abs(p.fx * this.fx + p.fz * this.fz), joined = !cur || cur.i === e.i || e.a === cur.a || e.b === cur.b || e.a === cur.b || e.b === cur.a; const t = strip(h); return Math.max(0, t.off - t.half) * 3 + t.off * .5 + (1 - al) * 7 + (cur?.i === e.i ? -.8 : 0) + (joined ? 0 : 6) - (this.prefer?.has(e.i) ? 5 : 0); };
+    const inside = hits.filter(h => h.d <= strip(h).lim + .1); for (const h of inside.length ? inside : hits) { const c = cost(h); if (c < bc) { bc = c; best = h; } }
     if (!best) { this.still(); return; }
     if (!inside.length) {
-      const lim = map.edges[best.e].w / 2, k = lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true; this.rub(nx, nz, dt);
+      const k = strip(best).lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true; this.rub(nx, nz, dt);
     } else if (map.edges[best.e].st !== 0) {
       // Bridges and tunnels have a wall at the edge, so there the whole width of the car has to fit, not just its middle.
       for (const w of [-HALF, HALF]) { let over = 9, nx = 0, nz = 0; for (const h of hits) { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), dx = this.x - h.x, dz = this.z - h.z; if (Math.abs(dx * p.fx + dz * p.fz) > e.w / 2) continue; const o = dz * p.fx - dx * p.fz + w * (p.fx * this.fx + p.fz * this.fz), q = Math.abs(o) - Math.max(e.w / 2, HALF + .2); if (q < over) { over = q; nx = -p.fz * Math.sign(o); nz = p.fx * Math.sign(o); } } if (over > 0 && over < 9) { const k = Math.min(over, 1.5 * dt + .02); this.x -= nx * k; this.z -= nz * k; this.touching = true; this.rub(nx, nz, dt); } }
