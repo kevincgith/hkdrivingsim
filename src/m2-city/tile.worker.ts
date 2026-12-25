@@ -161,7 +161,8 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
       if (E.st === 2) {
         // The tunnel itself is built above. Where the height model has a hole, a lid keeps the sky out.
         const H = 5.4;
-        if ([[mx, mz], [a.x, a.z], [b.x, b.z], [a.x + a.rx * (h + 3), a.z + a.rz * (h + 3)], [a.x - a.rx * (h + 3), a.z - a.rz * (h + 3)]].some(p => isNaN(ground(p[0], p[1])))) if (!(ground(mx, mz) < my + 1.5)) s.quad(at(a, -h - 4, H + .5), at(a, h + 4, H + .5), at(b, h + 4, H + .5), at(b, -h - 4, H + .5), up, DECK);
+        if ([[mx, mz], [a.x, a.z], [b.x, b.z], [a.x + a.rx * (h + 3), a.z + a.rz * (h + 3)], [a.x - a.rx * (h + 3), a.z - a.rz * (h + 3)]].some(p => isNaN(ground(p[0], p[1])))) if (!(ground(mx, mz) < my + 1.5)) { const open = (v: number) => map.at[v].some(o => map.edges[o].st !== 2), n = Math.max(1, Math.ceil((b.s - a.s) / 5)), mix = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t, s: a.s + (b.s - a.s) * t });
+          for (let k = 0; k < n; k++) { const c = mix(k / n), d = mix((k + 1) / n), v = (c.s < 14 && open(E.a)) || (E.len - d.s < 14 && open(E.b)) ? .7 : 4; /* near a mouth the lid stays behind its frame */ s.quad(at(c, -h - v, H + .5), at(c, h + v, H + .5), at(d, h + v, H + .5), at(d, -h - v, H + .5), up, DECK); } }
       }
       void mx; void my; void mz;
     }
