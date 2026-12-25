@@ -4,6 +4,15 @@ const pose = (d: number, s: number) => ({ x: 0, y: 0, z: -s, fx: 0, fz: d & 1 ? 
 const street = () => ({ edges: [{ i: 0, len: 1e5, w: 6, a: 0, b: 1, st: 0 }], pose, lanePose: pose, deck: () => [-3, 3], out: (h: { d: number }) => h.d - 3, near: (x: number, z: number, r: number) => (Math.abs(x) <= r ? [hit(x, z)] : []), nearest: (x: number, z: number) => hit(x, z), open: () => true }) as unknown as RoadMap;
 const world = (l: number[], ground: World['ground'] = () => 0): World => { const s = new Solids(); s.add('a', new Float32Array(l)); return { ground, hit: (x, z, h, y) => s.hit(x, z, h, y) }; };
 const start = (w: World | null) => { const c = new Car(street()); c.place(0, 1000); c.assist = false; c.world = w; return c; }, I = (gas = 0, brake = 0, steer = 0): Input => ({ gas, brake, steer }), run = (c: Car, sec: number, i: Input) => { for (let k = 0; k < sec * 60; k++) c.update(1 / 60, i); return c; };
+/** One thing that can break, 15 m to the right of the street. */
+const thin = (kind: number, loose = false) => { const s = new Solids(), broke: number[] = []; s.add('a', new Float32Array([15, -1002, 15, -998, 0, 1]), [{ kind, a: 0, b: 1, loose }]); const w: World = { ground: () => 0, hit: (x, z, h, y) => s.hit(x, z, h, y), smash: (t, _x, _z, into) => { broke.push(into); s.drop(t.thing!.set, 0, 1); } }; return { w, broke }; };
+describe('things that break', () => {
+  const at = (kind: number, v: number, loose = false, x = 8) => { const { w, broke } = thin(kind, loose), c = start(w); c.h = Math.PI / 2; c.x = x; c.v = v; const from = c.v; run(c, 1.5, I(.3)); return { c, broke, from }; };
+  it('drives on through a railing, a little slower', () => { const { c, broke } = at(0, 12); expect(broke.length).toBe(1); expect(c.x).toBeGreaterThan(20); expect(c.v).toBeGreaterThan(10); });
+  it('loses more speed to a street lamp than to a railing', () => { expect(at(5, 12).c.v).toBeLessThan(at(0, 12).c.v - .3); });
+  it('is stopped by a crash barrier at walking pace, which gives way when pushed', () => { const { w, broke } = thin(1), c = start(w); c.h = Math.PI / 2; c.x = 12.5; c.v = 2; run(c, .4, I(0)); expect(broke.length).toBe(0); expect(c.x).toBeLessThan(15); run(c, 3, I(1)); expect(broke.length).toBe(1); expect(c.x).toBeGreaterThan(15); });
+  it('is never held by a loose thing standing on the road', () => { expect(at(1, 1.2, true, 12).broke.length).toBe(1); });
+});
 describe('open ground', () => {
   it('lets the car leave the street with nothing in the way, and lose no speed to it', () => { const c = start(world([])); c.h = Math.PI / 2; run(c, 6, I(1)); expect(c.x).toBeGreaterThan(40); expect(c.off).toBe(true); expect(c.v).toBeGreaterThan(13); expect(c.touching).toBe(false); });
   it('comes back onto the street', () => { const c = start(world([])); c.h = Math.PI / 2; run(c, 3, I(1)); c.h = -Math.PI / 2; c.v = 5; let on = false; for (let k = 0; k < 600 && !on; k++) { c.update(1 / 60, I(.4)); on = !c.off; } expect(on).toBe(true); });

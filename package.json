@@ -35,6 +35,7 @@
     "routes:build": "tsx scripts/build-routes.ts",
     "decks:build": "tsx scripts/build-decks.ts",
     "paint:build": "tsx scripts/build-paint.ts",
+    "walls:build": "tsx scripts/build-walls.ts",
     "names:build": "tsx scripts/build-names.ts",
     "places:build": "tsx scripts/build-places.ts",
     "taxis:build": "tsx scripts/build-taxis.ts",

@@ -3,13 +3,13 @@ import type { Buf } from './tile.worker'; import type { RoadMap } from '../m1-da
 type P = [number, number]; type Put = [u: number, v: number, pw: number, ph: number, w: number, h: number, off: number, up: number, poly: number[] | null];
 /** W and H are the size of the square's picture. A board is a pole: place, facing, on a deck or not, gantry ends, plates. A name is a street name plate: place, facing, size, on a deck or not, spot in the picture. */
 export interface BoardFile { W: number; H: number; b: [number, number, number, number, number, number[] | null, Put[]][]; n: [number, number, number, number, number, number, number, number[]][] }
-export interface Site { map: RoadMap; H: (x: number, z: number, lv?: number) => number; inRoad: (x: number, z: number) => boolean; post: (x: number, z: number, y0: number, y1: number, r: number, c: number[]) => void; g: Buf; n: Buf }
+export interface Site { map: RoadMap; H: (x: number, z: number, lv?: number) => number; inRoad: (x: number, z: number) => boolean; post: (x: number, z: number, y0: number, y1: number, r: number, c: number[]) => void; mark: () => void; done: (kind: number, x: number, y: number, z: number) => void; g: Buf; n: Buf }
 const STEEL = [150, 153, 156], GANTRY = [176, 180, 182], POST = [112, 116, 118], FULL = [255, 255, 255], K = .13;
 /** Room left above the road under a gantry, and under a sign beside the road. Usual figures, not surveyed. */
 const CLEAR = 5.6, LOW = 2.1;
 /** Whether a sign may stay as recorded. It is only wrong if nobody drives towards it on any road near by, while somebody drives towards its back. */
 export function backwards(map: RoadMap, x: number, z: number, fx: number, fz: number, up: number, r = 26) { let front = false, back = false; for (const h of map.near(x, z, r)) { const e = map.edges[h.e]; if ((e.st === 1 ? 1 : 0) !== up || e.st === 2) continue; const q = map.pose(h.e * 2, h.s), d = q.fx * fx + q.fz * fz; if (Math.abs(d) < .5) { if (h.d < e.w / 2 + 6) front = true; continue; } if (!e.ow || d < 0) front = true; if (!e.ow || d > 0) back = true; } return back && !front; }
-export function boards(D: BoardFile, { map, H, inRoad, post, g, n }: Site) {
+export function boards(D: BoardFile, { map, H, inRoad, post, mark, done, g, n }: Site) {
   // Corners go round from the top left; sideways runs to the reader's right.
   const face = (x: number, y: number, z: number, fx: number, fz: number, w: number, h: number, u: number[], poly: number[] | null, both = false) => {
     const rx = fz, rz = -fx, ring = poly ? Array.from({ length: poly.length / 2 }, (_, i) => [poly[i * 2], poly[i * 2 + 1]]) : [[0, 0], [1, 0], [1, 1], [0, 1]]; let A = 0; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; A += p[0] * q[1] - q[0] * p[1]; }); if (A < 0) ring.reverse();
@@ -31,9 +31,9 @@ export function boards(D: BoardFile, { map, H, inRoad, post, g, n }: Site) {
       for (const [u, v, pw, ph, w, h, o, b, poly] of put) { const c = Math.max(-half + w / 2, Math.min(half - w / 2, at + o)) || 0, k = (half * 2 < w ? 0 : c) * side, X = mx + tx * k + fx * front, Z = mz + tz * k + fz * front; face(X, base + b, Z, fx, fz, w, h, [u, v, pw, ph], poly); if (over) for (let s = -w / 2 + .35; s <= w / 2 - .3; s += Math.max(.8, (w - .7) / Math.max(1, Math.round(w / 1.8)))) { if (b < .1) post(X - fx * .09 + fz * s, Z - fz * .09 - fx * s, Y + .7, base + b + h * .92, .05, STEEL); } }
       continue; }
     if (!put.length) continue; const P = kerb(x, z, up); if (!P) continue; const [px, pz] = P, y0 = H(px, pz, up) + (up ? .05 : K), tall = put.reduce((m, p) => Math.max(m, p[7] + p[5]), 0), wide = Math.max(...put.map(p => Math.abs(p[6]) + p[4] / 2)) * 2, roof = lid(px, pz, y0); let base = y0 + (tall > 3.4 ? 1.6 : LOW); if (base + tall > roof - .1) base = roof - .1 - tall; if (base < y0 + .5) continue;
-    const legs = wide > 1.7 ? [-wide * .3, wide * .3] : [0], r = wide > 4 ? .11 : wide > 1.7 ? .075 : .05; for (const s of legs) { let u = px + fz * s, v = pz - fx * s; if (lane(u, v, up)) { u = px; v = pz; } post(u, v, y0 - (up ? 1 : .3), base + tall - .06, r, STEEL); }
-    for (const [u, v, pw, ph, w, h, o, b, poly] of put) { const X = px + fz * o + fx * (r + .03), Z = pz - fx * o + fz * (r + .03); face(X, base + b, Z, fx, fz, w, h, [u, v, pw, ph], poly); }
+    const legs = wide > 1.7 ? [-wide * .3, wide * .3] : [0], r = wide > 4 ? .11 : wide > 1.7 ? .075 : .05; mark(); for (const s of legs) { let u = px + fz * s, v = pz - fx * s; if (lane(u, v, up)) { u = px; v = pz; } post(u, v, y0 - (up ? 1 : .3), base + tall - .06, r, STEEL); }
+    for (const [u, v, pw, ph, w, h, o, b, poly] of put) { const X = px + fz * o + fx * (r + .03), Z = pz - fx * o + fz * (r + .03); face(X, base + b, Z, fx, fz, w, h, [u, v, pw, ph], poly); } if (!up && wide <= 4) done(8, px, y0, pz);
   }
   // Name plates stand low on two short posts at the corner, readable from both sides.
-  for (const [x, z, fx, fz, w, h, up, u] of D.n) { const P = kerb(x, z, up, 3); if (!P) continue; const [px, pz] = P, y = H(px, pz, up) + (up ? .05 : K), b = y + 1.75; for (const s of [-1, 1]) post(px + fz * w * .36 * s, pz - fx * w * .36 * s, y - .2, b + h + .04, .028, POST); face(px + fx * .045, b, pz + fz * .045, fx, fz, w, h, u, null); face(px - fx * .045, b, pz - fz * .045, -fx, -fz, w, h, u, null); }
+  for (const [x, z, fx, fz, w, h, up, u] of D.n) { const P = kerb(x, z, up, 3); if (!P) continue; const [px, pz] = P, y = H(px, pz, up) + (up ? .05 : K), b = y + 1.75; mark(); for (const s of [-1, 1]) post(px + fz * w * .36 * s, pz - fx * w * .36 * s, y - .2, b + h + .04, .028, POST); face(px + fx * .045, b, pz + fz * .045, fx, fz, w, h, u, null); face(px - fx * .045, b, pz - fz * .045, -fx, -fz, w, h, u, null); if (!up) done(8, px, y, pz); }
 }

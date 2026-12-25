@@ -1,4 +1,4 @@
-import type { Dir, Hit, RoadMap } from '../m1-data/graph'; import type { World } from './solid';
+import type { Dir, Hit, RoadMap } from '../m1-data/graph'; import { BREAK, type Touch, type World } from './solid';
 export interface Input { gas: number; brake: number; steer: number } // steer: -1 left, 1 right
 /** Highest speed the car is allowed, top speed in reverse, distance between the axles, and tyre radius. */
 export const CAP = 130 / 3.6, REVERSE = 15 / 3.6, BASE = 2.6, TYRE = .322;
@@ -80,9 +80,17 @@ export class Car {
     const turn = dt * (.7 + Math.min(1.6, Math.abs(this.v) * .4)), way = -side * Math.sign(out); this.r = 0; this.h = wrap(this.h + way * Math.min(Math.asin(Math.min(1, Math.abs(out))), turn)); if (into > .8) this.spin = way * Math.min(2, into * .25);
     if (into > .8) { this.thud = Math.max(this.thud, into); const k = Math.min(1, into / 8); this.diveV -= out * k * .5; this.rollV += (fx * nz - fz * nx) * k * .6; this.heaveV += k * .2; } this.last = this.v; return into;
   }
+  /** Seconds spent pushing against something that can break. It gives way in the end, so a thin rail never holds the car for good. */ private push = 0; private near = 0;
+  /** Breaks what was hit if the hit is hard enough. The car keeps going and loses only the energy that took. */
+  private smash(t: Touch): boolean {
+    const { fx, fz } = this, B = BREAK[t.thing!.kind], loose = t.thing!.loose; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = Math.max(0, vx * t.x + vz * t.z); if (!loose && into < B.hold && this.push < .6) return false;
+    this.world!.smash!(t, vx, vz, into); this.push = 0; const lost = into - Math.max(into * .4, Math.sqrt(Math.max(0, into * into - B.cost * (loose ? .4 : 1)))); vx -= t.x * lost; vz -= t.z * lost; this.v = vx * fx + vz * fz; this.u = (vz * fx - vx * fz) * .8;
+    const right = fx * t.z - fz * t.x, k = Math.min(1, lost / 3); this.diveV -= (fx * t.x + fz * t.z) * k * .35; this.rollV += right * k * .5; this.heaveV += k * .22; if (Math.abs(right) > .25) this.spin += Math.sign(right) * k * .5; return true;
+  }
   /** Driving on open ground, or anywhere at street level where something solid may stand. */
   private bounds(dt: number) {
-    const w = this.world!; for (let k = 0; k < 3; k++) { const t = w.hit(this.x, this.z, this.h, this.y); if (!t) break; this.x -= t.x * (t.g + .002); this.z -= t.z * (t.g + .002); this.touching = true; this.rub(t.x, t.z, dt); }
+    const w = this.world!; let held = false; for (let k = 0, n = 0; k < 3 && n < 8; n++) { const t = w.hit(this.x, this.z, this.h, this.y); if (!t) break; if (t.thing && w.smash) { if (this.smash(t)) continue; held = true; } k++; this.x -= t.x * (t.g + .002); this.z -= t.z * (t.g + .002); this.touching = true; this.rub(t.x, t.z, dt); }
+    this.near = held ? .15 : this.near - dt; this.push = this.near > 0 && Math.abs(this.v) < 1.5 && (this.gas > .3 || this.reversing) ? this.push + dt : 0;
   }
   /** Steep banks, drops and water stop the car. Returns the ground height here, or null if the car may not be here. */
   private bank(dt: number, ox: number, oz: number): number | null {
