@@ -1,15 +1,12 @@
-import { Solids } from '../m3-car/solid'; import type { Heights } from '../m1-data/height'; import * as THREE from 'three';
+import { outlines, type Print } from './prints'; import { Solids } from '../m3-car/solid'; import type { Heights } from '../m1-data/height'; import * as THREE from 'three';
 import { TILE } from '../config/areas';
 import { estate, tenement, asphalt, concrete, fronds, palms, foliage, glass, homes, lamps, leaves, lining, offices, paving, railing, shops, soil } from './textures';
 import type { RoadMap } from '../m1-data/graph';
 import { BLOCK, Real } from './real'; import { water } from './water'; import { Far } from './far';
 import { get } from './store'; import type { Mesh as Raw } from './tile.worker';
 
-/** A building's outline on the maps: height, corners, middle and size. */
-export interface Print { h: number; q: Float32Array; x: number; z: number; r: number }
 interface Square { group: THREE.Group; near: THREE.Object3D; far: THREE.Object3D; marks: THREE.Object3D; bld: THREE.Group; plain: THREE.Group[]; trees: THREE.Group; walk: THREE.Object3D; kit: THREE.Group; sig: Float32Array; bays: Float32Array; foot: Float32Array[]; hs: Int16Array; prints: Print[]; pave: Uint8Array; cx: number; cz: number; board?: { mesh: THREE.Mesh; key: string; on: boolean } }
 /** Streams map squares around a moving point and drops the ones left behind. */
-const outlines = (f: Float32Array) => { const o: Print[] = []; for (let i = 0; i < f.length;) { const h = f[i++], n = f[i++], q = f.subarray(i, i += n * 2); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let k = 0; k < q.length; k += 2) { a = Math.min(a, q[k]); c = Math.max(c, q[k]); b = Math.min(b, q[k + 1]); d = Math.max(d, q[k + 1]); } o.push({ h, q, x: (a + c) / 2, z: (b + d) / 2, r: Math.hypot(c - a, d - b) / 2 }); } return o; };
 export class City {
   group = new THREE.Group(); squares = new Map<string, Square>(); private wait = new Set<string>(); private missing = new Set<string>();
   private workers = [0, 1].map(() => new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' })); private turn = 0; private mats; private sea: THREE.Mesh; real: Real; private ready: Promise<void>;

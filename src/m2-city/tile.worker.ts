@@ -1,5 +1,5 @@
 /** Builds the geometry for one map square off the main thread. */
-import { get } from './store'; import { gaps } from './gaps';
+import { get } from './store'; import { prints } from './prints'; import { gaps } from './gaps';
 import { streets, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, tunnel } from './tunnel'; import type { BoardFile } from './boards';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads } from '../m1-data/graph';
@@ -233,12 +233,6 @@ function walls(d: Int16Array, x0: number, z0: number, pave: Uint8Array) {
   while (k < d.length) { const lo = d[k++] / 10, hi = d[k++] / 10; k++; const nr = d[k++]; for (let r = 0; r < nr; r++) { const n = d[k++], q: number[][] = []; for (let i = 0; i < n; i++) q.push([x0 + d[k++] / 10, z0 + d[k++] / 10]); if (r) continue;
     for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) continue; const m = Math.ceil(L / 2.5); let s = -1; for (let t = 0; t <= m; t++) { const open = t < m && !through(a[0] + (b[0] - a[0]) * (t + .5) / m, a[1] + (b[1] - a[1]) * (t + .5) / m); if (open && s < 0) s = t; else if (!open && s >= 0) { o.push(a[0] + (b[0] - a[0]) * s / m, a[1] + (b[1] - a[1]) * s / m, a[0] + (b[0] - a[0]) * t / m, a[1] + (b[1] - a[1]) * t / m, lo - 2, hi); s = -1; } } } } }
   return o;
-}
-
-/** Building outlines for the maps: height, number of corners, then the corners. Very small ones and needless corners are left out. */
-function prints(d: Int16Array, x0: number, z0: number) {
-  const o: number[] = []; for (let k = 0; k < d.length;) { const lo = d[k++] / 10, hi = d[k++] / 10; k++; const nr = d[k++]; for (let r = 0; r < nr; r++) { const n = d[k++], q: number[][] = []; for (let i = 0; i < n; i++) { const p = [x0 + d[k++] / 10, z0 + d[k++] / 10], l = q[q.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) q.push(p); } if (!r && q.length > 2 && Math.abs(ShapeUtils.area(q.map(p => new Vector2(p[0], p[1])))) > 60) o.push(hi - lo, q.length, ...q.flat()); } }
-  return new Float32Array(o);
 }
 
 self.onmessage = async (ev: MessageEvent) => {

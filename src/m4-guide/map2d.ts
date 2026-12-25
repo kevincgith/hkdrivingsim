@@ -1,5 +1,5 @@
 import type { RoadMap } from '../m1-data/graph';
-import type { Print } from '../m2-city/city';
+import type { Print } from '../m2-city/prints'; import type { Name } from './names';
 import landUrl from './land.webp'; import isleUrl from './island.webp'; import PLACES from './places.json';
 import { getLang } from '../m8-app/i18n';
 const SEA = '#17384a', EDGE = '#1c1e2b', ROUTE = '#ff5fa8', B = 500; type Cls = 0 | 1 | 2 | 3; // small, main, tunnel, expressway
@@ -20,7 +20,7 @@ export class FlatMap {
   /** Land, sea and green, about 16 m to a pixel. The corner matches make-land.mjs. */
   private land = Object.assign(new Image(), { src: landUrl }); private isle = Object.assign(new Image(), { src: isleUrl }); set onLand(f: () => void) { for (const i of [this.land, this.isle]) if (!i.complete) i.addEventListener('load', f, { once: true }); }
   private shapes = new WeakMap<Print[], Path2D>(); private outline(l: Print[]) { let p = this.shapes.get(l); if (!p) { p = new Path2D(); for (const b of l) { p.moveTo(b.q[0], b.q[1]); for (let i = 2; i < b.q.length; i += 2) p.lineTo(b.q[i], b.q[i + 1]); p.closePath(); } this.shapes.set(l, p); } return p; }
-  draw(c: CanvasRenderingContext2D, o: { w: number; h: number; dpr: number; x: number; z: number; scale: number; route?: Path2D | null; pick?: Path2D | null; labels?: boolean; marks?: boolean; sea?: string | null; prints?: Iterable<Print[]> | null; bold?: boolean }) {
+  draw(c: CanvasRenderingContext2D, o: { w: number; h: number; dpr: number; x: number; z: number; scale: number; route?: Path2D | null; pick?: Path2D | null; labels?: boolean; marks?: boolean; sea?: string | null; prints?: Iterable<Print[]> | null; bold?: boolean; names?: Name[] }) {
     const { w, h, dpr, x, z, scale: k } = o; c.setTransform(dpr, 0, 0, dpr, 0, 0); if (o.sea === null) c.clearRect(0, 0, w, h); else { c.fillStyle = o.sea ?? SEA; c.fillRect(0, 0, w, h); } c.translate(w / 2, h / 2); c.scale(k, k); c.translate(-x, -z); c.lineCap = c.lineJoin = 'round'; c.imageSmoothingQuality = 'high'; if (this.land.complete && this.land.naturalWidth) c.drawImage(this.land, -33000, -33000, 56500, 42000);
     if (this.isle.complete && this.isle.naturalWidth) { const q = [-6500, -4500, 15500, 12000] as const; const e = 1.5 / k + 10, i = [q[0] + e, q[1] + e, q[2] - 2 * e, q[3] - 2 * e] as const; /* a little smaller, so no seam shows */ if (o.sea === null) c.clearRect(...i); else c.fillRect(...i); c.drawImage(this.isle, ...q); }
     if (o.prints && k > .22) { c.fillStyle = '#3a3d51'; for (const l of o.prints) c.fill(this.outline(l)); }
@@ -34,12 +34,17 @@ export class FlatMap {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   /** Road names close up, district names from afar, and signs for stations, hospitals and petrol stations. */
-  private words(c: CanvasRenderingContext2D, o: { w: number; h: number; dpr: number; x: number; z: number; scale: number }) {
+  private words(c: CanvasRenderingContext2D, o: { w: number; h: number; dpr: number; x: number; z: number; scale: number; names?: Name[] }) {
     const { w, h, dpr, x, z, scale: k } = o, zh = getLang() === 'zh', used: number[][] = [], FONT = '"Helvetica Neue","PingFang HK","Noto Sans HK",system-ui,sans-serif', clash = (X: number, Y: number, ex: number, ey: number) => used.some(u => Math.abs(u[0] - X) < u[2] + ex && Math.abs(u[1] - Y) < u[3] + ey);
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     if (k > .16) for (const [kind, X0, Z0, en, cn] of PLACES as [number, number, number, string, string][]) { if (kind && k < (kind === 1 ? .3 : .4)) continue; const X = (X0 - x) * k + w / 2, Y = (Z0 - z) * k + h / 2; if (X < -20 || Y < -20 || X > w + 20 || Y > h + 20 || clash(X, Y, 13, 13)) continue; badge(c, X, Y, kind, 11); used.push([X, Y, 13, 13]); const s = zh ? cn || en : en, L = zh ? s.length * 6.5 : s.length * 3.5; if (kind < 2 && s && k > .3 && !clash(X, Y + 21, L, 8)) { c.font = `700 12px ${FONT}`; c.lineWidth = 3.5; c.strokeStyle = 'rgba(22,24,36,.9)'; c.fillStyle = kind ? '#ffc4bd' : '#bfe3ff'; c.strokeText(s, X, Y + 21); c.fillText(s, X, Y + 21); used.push([X, Y + 21, L, 8]); } }
     if (k > .02 && k <= .3) { const size = k > .1 ? 17 : 14; c.font = `800 ${size}px ${FONT}`; c.lineWidth = 4; c.strokeStyle = 'rgba(22,24,36,.75)'; c.fillStyle = 'rgba(255,255,255,.92)'; if ('letterSpacing' in c) (c as any).letterSpacing = zh ? '3px' : '1.2px'; let n = 0; for (const a of this.areas) { const X = (a.x - x) * k + w / 2, Y = (a.z - z) * k + h / 2, s = zh ? a.zh : a.en.toUpperCase(), L = s.length * size * (zh ? .62 : .4) + 6; if (X < 0 || Y < 0 || X > w || Y > h || clash(X, Y, L, size)) continue; used.push([X, Y, L, size]); c.strokeText(s, X, Y); c.fillText(s, X, Y); if (++n > 40) break; } if ('letterSpacing' in c) (c as any).letterSpacing = '0px'; }
     if (k > .2) { c.font = `600 ${k > .5 ? 13 : 12}px ${FONT}`; c.lineWidth = 3.5; c.strokeStyle = 'rgba(22,24,36,.92)'; c.fillStyle = '#eceef6'; let n = 0; for (const l of this.labels) { if (l.len < (k > .5 ? 60 : 350)) break; const X = (l.x - x) * k + w / 2, Y = (l.z - z) * k + h / 2; if (X < 0 || Y < 0 || X > w || Y > h) continue; const s = zh ? l.zh : l.en, L = zh ? s.length * 13 : s.length * 6.8, ex = Math.abs(Math.cos(l.a)) * L / 2 + 10, ey = Math.abs(Math.sin(l.a)) * L / 2 + 10; if (clash(X, Y, ex, ey)) continue; used.push([X, Y, ex, ey]); c.save(); c.translate(X, Y); c.rotate(l.a); c.strokeText(s, 0, 0); c.fillText(s, 0, 0); c.restore(); if (++n > 60) break; } }
+    // Buildings and places, the largest first. Smaller ones appear as the map comes closer.
+    if (k > .4 && o.names) { c.lineWidth = 3; c.strokeStyle = 'rgba(22,24,36,.88)'; let n = 0; for (const [kind, X0, Z0, size, en, cn] of o.names) {
+      if (size * k < (kind ? 24 : 30)) break; const X = (X0 - x) * k + w / 2, Y = (Z0 - z) * k + h / 2; if (X < 0 || Y < 0 || X > w || Y > h) continue; const s = zh ? cn || en : en || cn, han = /[\u3400-\u9fff]/.test(s), max = han ? 9 : 17, F = kind ? 12 : 11, lines: string[] = [];
+      if (han) for (let i = 0; i < s.length; i += max) lines.push(s.slice(i, i + max)); else for (const word of s.split(' ')) { const l = lines[lines.length - 1]; if (l !== undefined && l.length + word.length < max) lines[lines.length - 1] = l + ' ' + word; else lines.push(word); } if (lines.length > 4) { lines.length = 4; lines[3] += '…'; }
+      const L = Math.max(...lines.map(l => l.length)) * F * (han ? .5 : .27) + 4, T = lines.length * F * .6 + 3; if (clash(X, Y, L, T)) continue; used.push([X, Y, L, T]); c.font = `600 ${F}px ${FONT}`; c.fillStyle = ['#d3d6e6', '#ffd08a', '#9fdcae', '#a9d4f5', '#f3b6d3'][kind]; lines.forEach((l, i) => { const y = Y + (i - (lines.length - 1) / 2) * F * 1.18; c.strokeText(l, X, y); c.fillText(l, X, y); }); if (++n > 140) break; } }
   }
 }
 /** Own simple signs: a train, a cross, a petrol pump. */
@@ -75,6 +80,8 @@ export class Radar {
     c.save(); c.translate(ax, ay); c.scale(1, .8); arrow(c, 0, 0, 0, 12 * Math.max(.8, unit)); c.restore();
   }
 }
+/** A pin whose tip stands on the place. */
+export function drop(c: CanvasRenderingContext2D, x: number, y: number) { c.save(); c.translate(x, y); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-4, -10, -12, -14, -12, -23); c.arc(0, -23, 12, Math.PI, 0); c.bezierCurveTo(12, -14, 4, -10, 0, 0); c.closePath(); c.fillStyle = ROUTE; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); c.beginPath(); c.arc(0, -23, 4.5, 0, 7); c.fillStyle = '#fff'; c.fill(); c.restore(); }
 export function arrow(c: CanvasRenderingContext2D, x: number, y: number, a: number, r = 9, fill = '#fff') { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .75, r * .8); c.lineTo(0, r * .4); c.lineTo(-r * .75, r * .8); c.closePath(); c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = '#10161b'; c.stroke(); c.fillStyle = fill; c.fill(); c.restore(); }
 /** Bilingual road search. Exact and leading matches come first. */
 export class RoadSearch {
