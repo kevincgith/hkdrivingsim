@@ -24,3 +24,10 @@ describe('open ground', () => {
   it('stops at water and at a steep bank, and climbs a gentle one', () => { const go = (g: World['ground']) => { const c = start(world([], g)); c.h = Math.PI / 2; return run(c, 8, I(1)); }; expect(go(x => (x > 20 ? null : 0)).x).toBeLessThan(20); expect(go(x => Math.max(0, (x - 20) * 1.5)).x).toBeLessThan(22); const c = go(x => Math.max(0, (x - 20) * .2)); expect(c.x).toBeGreaterThan(40); expect(c.y).toBeCloseTo((c.x - 20) * .2, 0); });
   it('keeps to the road where there is no world, as before', () => { const c = start(null); c.h = Math.PI / 2; run(c, 4, I(1)); expect(Math.abs(c.x)).toBeLessThan(3.2); });
 });
+
+describe('camera and walls', () => {
+  it('sees how far the line to the camera is clear', () => {
+    const s = new Solids(); s.add('w', new Float32Array([-5, 4, 5, 4, 0, 10, 0, 2, 0, 2, 0, 10])); // a wall across, and a post in front of it
+    expect(s.sight(0, 0, 1.4, 0, 8, 2.75)).toBeCloseTo(.5, 3); expect(s.sight(0, 0, 1.4, 0, -8, 2.75)).toBe(1); expect(s.sight(0, 0, 12, 0, 8, 12)).toBe(1);
+  });
+});
