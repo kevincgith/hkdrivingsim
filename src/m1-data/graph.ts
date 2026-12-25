@@ -91,14 +91,20 @@ export class RoadMap {
 
   /** Roads within r metres, nearest first. With y given, roads on another level are left out. */
   near(x: number, z: number, r: number, y?: number, dy = 3.2): Hit[] {
-    const best = new Map<number, Hit>();
-    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const v of this.grid.get(key(i, j)) ?? []) {
-      const ei = Math.floor(v / 1024), k = v % 1024, e = this.edges[ei], p = e.pts, ax = p[k * 3 - 3], az = p[k * 3 - 1], dx = p[k * 3] - ax, dz = p[k * 3 + 2] - az, L = dx * dx + dz * dz;
-      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, hx = ax + dx * t, hz = az + dz * t, d = Math.hypot(x - hx, z - hz); if (d > r) continue;
-      const hy = p[k * 3 - 2] + (p[k * 3 + 1] - p[k * 3 - 2]) * t; if (y !== undefined && Math.abs(hy - y) > dy) continue;
-      const o = best.get(ei); if (!o || d < o.d) best.set(ei, { e: ei, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, d, side: Math.sign(dx * (z - az) - dz * (x - ax)) || 1, y: hy, x: hx, z: hz });
+    // This runs millions of times while the map is built, so far segments are thrown out before anything is allocated.
+    const best: Hit[] = [], far = r * r * (1 + 1e-9) + 1e-9, i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const cell = this.grid.get(key(i, j)); if (!cell) continue;
+      for (let c = 0; c < cell.length; c++) {
+        const v = cell[c], k = v % 1024, ei = (v - k) / 1024, e = this.edges[ei], p = e.pts, m = k * 3, ax = p[m - 3], az = p[m - 1], dx = p[m] - ax, dz = p[m + 2] - az, L = dx * dx + dz * dz;
+        let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const hx = ax + dx * t, hz = az + dz * t, ux = x - hx, uz = z - hz; if (ux * ux + uz * uz > far) continue;
+        const d = Math.hypot(ux, uz); if (d > r) continue;
+        const hy = p[m - 2] + (p[m + 1] - p[m - 2]) * t; if (y !== undefined && Math.abs(hy - y) > dy) continue;
+        let o = 0; while (o < best.length && best[o].e !== ei) o++; if (o < best.length && d >= best[o].d) continue;
+        best[o] = { e: ei, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, d, side: Math.sign(dx * (z - az) - dz * (x - ax)) || 1, y: hy, x: hx, z: hz };
+      }
     }
-    return [...best.values()].sort((a, b) => a.d - b.d);
+    return best.length > 1 ? best.sort((a, b) => a.d - b.d) : best;
   }
   nearest(x: number, z: number, y?: number, ok: (e: Edge) => boolean = () => true): Hit | undefined { for (const r of [15, 60, 250, 1200]) { const h = this.near(x, z, r, y).find(q => ok(this.edges[q.e])); if (h) return h; } }
 }
