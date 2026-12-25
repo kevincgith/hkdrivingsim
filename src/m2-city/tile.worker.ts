@@ -1,6 +1,6 @@
 /** Builds the geometry for one map square off the main thread. */
 import { get } from './store'; import { prints } from './prints'; import { gaps } from './gaps';
-import { calm, streets, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, ramp, squeeze, tunnel } from './tunnel'; import type { BoardFile } from './boards';
+import { calm, streets, TRAM, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, ramp, squeeze, tunnel } from './tunnel'; import type { BoardFile } from './boards';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads, loadSpans } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
@@ -304,10 +304,11 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
 
 /** The tarmac is drawn with few triangles, so it can lie some centimetres off the exact height of the road. Paint goes on the tarmac as drawn, or lines would fray where it covers them. */
 function lay(m: Mesh, r: Mesh, x0: number, z0: number) {
+  const is = (q: number, c: number[]) => m.c[q] === LIN[c[0]] && m.c[q + 1] === LIN[c[1]] && m.c[q + 2] === LIN[c[2]];
   const G = 5, n = Math.ceil(TILE / G) + 4, first = new Int32Array(n * n).fill(-1), next: number[] = [], tri: number[] = [], p = r.p, cell = (v: number) => Math.max(0, Math.min(n - 1, Math.floor(v / G) + 2));
   for (let k = 0; k < r.i.length; k += 3) { const [a, b, c] = [r.i[k] * 3, r.i[k + 1] * 3, r.i[k + 2] * 3]; if (Math.abs((p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[c] - p[a]) * (p[b + 2] - p[a + 2])) < .01) continue; const u0 = cell(Math.min(p[a], p[b], p[c]) - x0), u1 = cell(Math.max(p[a], p[b], p[c]) - x0), v0 = cell(Math.min(p[a + 2], p[b + 2], p[c + 2]) - z0), v1 = cell(Math.max(p[a + 2], p[b + 2], p[c + 2]) - z0); for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) { next.push(first[v * n + u]); first[v * n + u] = tri.length; tri.push(k); } }
   for (let q = 0; q < m.p.length; q += 3) { const x = m.p[q], y = m.p[q + 1], z = m.p[q + 2]; let top = -1e9, close = NaN; for (let e = first[cell(z - z0) * n + cell(x - x0)]; e >= 0; e = next[e]) { const k = tri[e], a = r.i[k] * 3, b = r.i[k + 1] * 3, c = r.i[k + 2] * 3, A = (p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[c] - p[a]) * (p[b + 2] - p[a + 2]), s = ((p[b] - x) * (p[c + 2] - z) - (p[c] - x) * (p[b + 2] - z)) / A, t = ((p[c] - x) * (p[a + 2] - z) - (p[a] - x) * (p[c + 2] - z)) / A; if (s < -1e-3 || t < -1e-3 || s + t > 1.001) continue; const h = s * p[a + 1] + t * p[b + 1] + (1 - s - t) * p[c + 1]; if (Math.abs(h - y) < .6) top = Math.max(top, h); if (Math.abs(h - y) < 1.2 && !(Math.abs(h - y) >= Math.abs(close - y))) close = h; }
-    if (top > -1e8) m.p[q + 1] = top + .03; else if (!isNaN(close)) m.p[q + 1] = close + .03; }
+    /* the bed of the tram rails lies lowest, then the rails, then paint */ const up = is(q, TRAM.BED) ? .014 : is(q, TRAM.RAIL) ? .024 : .034; if (top > -1e8) m.p[q + 1] = top + up; else if (!isNaN(close)) m.p[q + 1] = close + up; }
 }
 /** Some estates have their streets on the roof of a podium. Where the recorded roof lies a little above the surveyed paving on it, the roof goes just below the paving, and towers standing on it reach down to it. Changes `d`. */
 function decks(d: Int16Array, x0: number, z0: number, pave: Uint8Array) {
