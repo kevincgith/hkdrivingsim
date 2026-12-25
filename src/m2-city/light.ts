@@ -1,9 +1,9 @@
 /** How light reaches the eye: a camera-like tone curve for the whole picture, and windows that mirror the sky and the street. */
 import * as THREE from 'three';
-/** A gentle curve: a little more contrast in the middle, and bright walls roll off softly instead of turning flat white. The sky and the haze are already finished colours and stay as they are. */
+/** A gentle curve: a little more contrast in the middle, and bright walls roll off softly instead of turning flat white. Bright near-white parts lose their tint, strong colours such as signals and signs keep theirs. The sky and the haze are already finished colours and stay as they are. */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
-	color *= toneMappingExposure; float l = max( 1e-4, dot( color, vec3( .2126, .7152, .0722 ) ) ), m = .2 * pow( l / .2, 1.13 ); m = m < .5 ? m : .5 + .5 * ( 1. - exp( ( .5 - m ) / .5 ) );
-	color = max( vec3( 0. ), mix( vec3( m ), color * ( m / l ), 1.07 - .6 * smoothstep( .5, 1., m ) ) ); return min( color, vec3( 1. ) ); }`);
+	float most = max( color.r, max( color.g, color.b ) ), vivid = most > 0. ? 1. - min( color.r, min( color.g, color.b ) ) / most : 0.; color *= toneMappingExposure; float l = max( 1e-4, dot( color, vec3( .2126, .7152, .0722 ) ) ), m = .2 * pow( l / .2, 1.13 ); m = m < .5 ? m : .5 + .5 * ( 1. - exp( ( .5 - m ) / .5 ) );
+	color = max( vec3( 0. ), mix( vec3( m ), color * ( m / l ), 1.07 - .6 * smoothstep( .5, 1., m ) * ( 1. - smoothstep( .35, .7, vivid ) ) ) ); return min( color, vec3( 1. ) ); }`);
 /** Makes the glass in a wall texture mirror its surroundings. `t.userData.panes` marks where the glass is; `base` is how much a pane reflects head-on. */
 export function glazed(m: THREE.MeshLambertMaterial, base: number, cells: number, deep: number): THREE.MeshLambertMaterial {
   const panes = m.map!.userData.panes as THREE.Texture; m.onBeforeCompile = s => { s.uniforms.panes = { value: panes }; s.uniforms.shine = { value: base }; s.uniforms.cells = { value: cells }; s.uniforms.deep = { value: deep };
