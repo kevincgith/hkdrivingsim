@@ -108,7 +108,7 @@ export class Car {
     }
     if (!best) { this.still(); return; } if (was0) this.y += (best.y - this.y) * .02;
     if (!inside.length) {
-      const k = strip(best).lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; this.touching = true; this.rub(nx, nz, dt);
+      const k = strip(best).lim / best.d, nx = (this.x - best.x) / best.d, nz = (this.z - best.z) / best.d; this.x = best.x + (this.x - best.x) * k; this.z = best.z + (this.z - best.z) * k; best = { ...best, d: best.d * k }; /* where it stands now, not where it was before */ this.touching = true; this.rub(nx, nz, dt);
     } else if (map.edges[best.e].st !== 0) {
       // Bridges and tunnels have a wall at the edge, so there the whole width of the car has to fit, not just its middle.
       for (const w of [-HALF, HALF]) { let over = 9, nx = 0, nz = 0; for (const h of hits) { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), dx = this.x - h.x, dz = this.z - h.z; if (Math.abs(dx * p.fx + dz * p.fz) > e.w / 2) continue; const o = dz * p.fx - dx * p.fz + w * (p.fx * this.fx + p.fz * this.fz), [a, b] = map.deck(h.e, h.s), q = Math.abs(o) - Math.max(o > 0 ? b : -a, HALF + .2); if (q < over) { over = q; nx = -p.fz * Math.sign(o); nz = p.fx * Math.sign(o); } } if (over > 0 && over < 9) { const k = Math.min(over, 1.5 * dt + .02); this.x -= nx * k; this.z -= nz * k; this.touching = true; this.rub(nx, nz, dt); } }
