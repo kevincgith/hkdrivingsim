@@ -149,3 +149,4 @@
 147. **Daylight.** The sun was so orange that sunlit tarmac looked brown. It is now a paler afternoon sun, and the worn tarmac on flyovers is a neutral grey. The colours are judged by eye.
 148. **Lamps on flyovers.** Where two decks run into one, a lamp whose place falls more than 0.6 m inside the other deck's lanes is left out: six on and around the Island.
 149. **Tree trunks.** Trees stood on thick brown posts. They now have a slim grey-brown trunk that leans a little and forks into the crown. The shape is made up and the same for every tree except palms; only place, height and spread come from data, where it has them.
+150. **Tree crowns.** Crowns near the car were solid balls of leaves. Each is now seven separate leaf masses at the ends of the branches, with gaps between them, and a slightly duller green. The shape is made up and the same for every tree except palms. Trees farther than 300 m keep the simple crown.

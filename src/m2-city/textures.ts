@@ -113,9 +113,11 @@ export function lining(aniso: number) {
 }
 
 /** A clump of leaves on a clear background, and the crossed cards that carry it. */
-export function leaves() {
+export function leaves(airy = false) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 1500; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * (92 + 22 * Math.sin(a * 5 + 1) + 10 * Math.sin(a * 11)), x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * .86, l = 13 + r() * 16 + (128 - y) * .11 + i / 1500 * 9; g.fillStyle = `hsl(${82 + r() * 30},${26 + r() * 16}%,${l}%)`; g.beginPath(); g.ellipse(x, y, 3 + r() * 5, 2 + r() * 3, r() * 3.14, 0, 7); g.fill(); }
+  if (airy) { /* Sprays of small leaves with gaps between them, darker behind and lighter in front. */ const twigs = Array.from({ length: 34 }, (_, k) => { const a = k * 2.4, d = Math.sqrt((k + .5) / 34) * 104; return [128 + Math.cos(a) * d + r() * 14 - 7, 128 + Math.sin(a) * d * .88 + r() * 14 - 7, 13 + r() * 11]; });
+    for (let i = 0; i < 2300; i++) { const [tx, ty, tr] = twigs[Math.floor(r() * 34)], a = r() * 6.283, d = Math.sqrt(r()) * tr, x = tx + Math.cos(a) * d, y = ty + Math.sin(a) * d * .8, l = 13 + r() * 15 + (128 - y) * .09 + i / 2300 * 11; g.fillStyle = `hsl(${80 + r() * 32},${24 + r() * 16}%,${l}%)`; g.beginPath(); g.ellipse(x, y, 3 + r() * 3.5, 1.6 + r() * 2, r() * 3.14, 0, 7); g.fill(); } }
+  else for (let i = 0; i < 1500; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * (92 + 22 * Math.sin(a * 5 + 1) + 10 * Math.sin(a * 11)), x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * .86, l = 13 + r() * 16 + (128 - y) * .11 + i / 1500 * 9; g.fillStyle = `hsl(${82 + r() * 30},${26 + r() * 16}%,${l}%)`; g.beginPath(); g.ellipse(x, y, 3 + r() * 5, 2 + r() * 3, r() * 3.14, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 /** Leaf clumps set around a crown, lit as if it were a ball, so trees look round and full. `far` is a cheap version for a distance. */
@@ -126,6 +128,15 @@ export function foliage(far = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
 }
 
+/** A crown made of separate leaf masses at the ends of the branches, uneven and open between them. Each mass is lit as its own ball, so its underside is darker. */
+export function crown() {
+  const p: number[] = [], u: number[] = [], n: number[] = [], i: number[] = [];
+  for (const [j, [cx, cy, cz, R]] of [[1.35, 4.35, .45, 1.35], [-.95, 4.75, .95, 1.3], [-.45, 4.2, -1.35, 1.3], [.3, 5.85, -.15, 1.3], [1.3, 3.75, -1.15, 1.05], [-1.75, 3.8, -.25, 1.05], [.35, 3.6, 1.7, 1.05]].entries()) for (let k = 0; k < 3; k++) {
+    const t = j * 1.9 + k * 1.57, ax = k < 2 ? [Math.cos(t), .12, Math.sin(t)] : [Math.cos(t), .25, Math.sin(t)], up = k < 2 ? [Math.sin(t) * .25, .86, -Math.cos(t) * .25] : [-Math.sin(t), .2, Math.cos(t)], b = p.length / 3;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = [0, 1, 2].map(d => (ax[d] * x + up[d] * y) * R), w = [cx + q[0], cy + q[1], cz + q[2]], m = [q[0] / R + w[0] * .3, q[1] / R + (w[1] - 4.6) * .3 + .5, q[2] / R + w[2] * .3], l = Math.hypot(...m) || 1; p.push(...w); u.push((x + 1) / 2, (y + 1) / 2); n.push(m[0] / l, m[1] / l, m[2] / l); }
+    i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); return g;
+}
 /** A slim trunk that leans a little and forks into the crown, for a tree 7.2 m high before scaling. */
 export function trunks() {
   const p: number[] = [], n: number[] = [], i: number[] = [], up = new THREE.Vector3(0, 1, 0);

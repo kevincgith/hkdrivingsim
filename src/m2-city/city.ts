@@ -1,6 +1,6 @@
 import { glazed } from './light'; import { outlines, type Print } from './prints'; import { SIZE, Solids } from '../m3-car/solid'; import type { Broken } from '../m3-car/wreck'; import type { Heights } from '../m1-data/height'; import * as THREE from 'three';
 import { TILE } from '../config/areas';
-import { estate, tenement, asphalt, concrete, fronds, palms, foliage, trunks, glass, homes, lamps, leaves, lining, offices, paving, railing, shops, soil } from './textures';
+import { estate, tenement, asphalt, concrete, fronds, palms, foliage, crown, trunks, glass, homes, lamps, leaves, lining, offices, paving, railing, shops, soil } from './textures';
 import type { RoadMap } from '../m1-data/graph';
 import { BLOCK, Real, slim } from './real'; import { water } from './water'; import { Far } from './far';
 import { get } from './store'; import type { Mesh as Raw } from './tile.worker';
@@ -27,7 +27,7 @@ export class City {
       float worn = texture2D( map, vMapUv * .037 ).g * .6 + texture2D( map, vMapUv * .011 + .31 ).g * .4; diffuseColor.rgb *= clamp( 1. + ( worn - .85 ) * .7, .94, 1.05 );`); };
     // Built-up ground no source describes is paved like the pavements beside it. Green land keeps its soil texture.
     // Green slopes are covered in scrub: leaves in clumps of several sizes, denser and darker where it is steep. Flat green stays grass, a little uneven.
-    const scrub = this.wood[0].map!; scrub.wrapS = scrub.wrapT = THREE.RepeatWrapping;
+    const scrub = leaves(); scrub.wrapS = scrub.wrapT = THREE.RepeatWrapping;
     this.mats.t.onBeforeCompile = s => { s.uniforms.pave = { value: this.mats.w.map }; s.uniforms.scrub = { value: scrub };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand; varying vec3 vRise;').replace('#include <project_vertex>', '#include <project_vertex>\nvLand = ( modelMatrix * vec4( transformed, 1. ) ).xyz; vRise = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pave; uniform sampler2D scrub; varying vec3 vLand; varying vec3 vRise;').replace('#include <map_fragment>', `#include <map_fragment>
@@ -80,9 +80,9 @@ export class City {
   private signal(node: number, x: number, z: number) { const m = this.heads.get(node); if (m !== undefined && m >> 1 === this.version) return !!(m & 1); let on = false; for (const s of this.squares.values()) { if (Math.abs(s.cx - x) > TILE || Math.abs(s.cz - z) > TILE) continue; for (let i = 0; i < s.sig.length && !on; i += 2) on = Math.hypot(s.sig[i] - x, s.sig[i + 1] - z) < 20; } this.heads.set(node, this.version * 2 + (on ? 1 : 0)); return on; }
   private lights(s: Square) { s.kit.children.forEach(c => { const k = c.userData.light; if (k !== undefined) (c as THREE.Mesh).material = this.mats.l[(k + this.phase) % 2]; }); }
   private geo(r: Raw, uv = false, keep = false) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.n, 3, true)); g.setAttribute('color', new THREE.BufferAttribute(r.c, 3, true)); if (uv) g.setAttribute('uv', new THREE.BufferAttribute(r.u, 2)); g.setIndex(new THREE.BufferAttribute(r.p.length / 3 < 65536 ? new Uint16Array(r.i) : r.i, 1)); g.computeBoundingSphere(); if (!keep) slim(g); return g; }
-  private leaf = foliage(); private leafFar = foliage(true); private trunk = trunks();
+  private leaf = crown(); private leafFar = foliage(true); private trunk = trunks();
   private bush = foliage().translate(0, -3.5, 0); private palm = palms(); private frond = new THREE.MeshLambertMaterial({ map: fronds(), alphaTest: .4, side: THREE.DoubleSide });
-  private wood = [new THREE.MeshLambertMaterial({ map: leaves(), alphaTest: .45, side: THREE.DoubleSide, onBeforeCompile: (s: { fragmentShader: string }) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = .*;/, 'float faceDirection = 1.;')).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3( .1, .12, .03 );\n#include <opaque_fragment>'); } } as THREE.MeshLambertMaterialParameters), new THREE.MeshLambertMaterial({ color: 0x82796c })];
+  private wood = [new THREE.MeshLambertMaterial({ map: leaves(true), alphaTest: .4, side: THREE.DoubleSide, onBeforeCompile: (s: { fragmentShader: string }) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = .*;/, 'float faceDirection = 1.;')).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3( .1, .11, .05 );\n#include <opaque_fragment>'); } } as THREE.MeshLambertMaterialParameters), new THREE.MeshLambertMaterial({ color: 0x82796c })];
   /** Goes up by one whenever a square arrives, so the shadows can be redrawn. */
   private sx = 1e9; private sz = 1e9; version = 0; onBays: ((b: Float32Array[], foot: Float32Array[]) => void) | null = null;
   /** Whether the ground here has been drawn yet. */
