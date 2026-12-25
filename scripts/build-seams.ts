@@ -1,0 +1,23 @@
+/**
+ * Makes neighbouring map squares meet. Every square lowers its land below its own streets, so along a shared edge two squares could end up with different heights.
+ * This works out the finished ground of every square with the app's own code and adds to each file in public/data/t: the lowest finished height along its four edges, and the first row of heights and land kinds beyond them.
+ * Run after build-data, build-streets and walls:build. Running it again changes nothing. Usage: npm run seams:build
+ */
+import fs from 'node:fs'; import { execFile } from 'node:child_process'; import { gunzipSync, gzipSync } from 'node:zlib';
+const DIR = 'public/data/t', HOLE = -32768, SEA = -60, TMP = 'data/raw/cache/seams', keys = fs.readdirSync(DIR).filter(f => /^-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(0, -4)), shard = process.env.SEAMS;
+/** Point t of side s (north, south, west, east), d steps inward. */
+const at = (N: number, s: number, t: number, d = 0) => (s === 0 ? d * N + t : s === 1 ? (N - 1 - d) * N + t : s === 2 ? t * N + d : t * N + N - 1 - d);
+if (shard) {
+  const g: any = globalThis, [k, n] = shard.split('/').map(Number); let last: any; g.self = g; g.postMessage = (m: any) => { last = m; }; g.fetch = async (u: any) => { const f = String(u.url ?? u).split('?')[0]; if (!fs.existsSync(f)) return new Response(null, { status: 404 }); if (!f.includes('/data/t/')) return new Response(fs.readFileSync(f)); /* always from the original heights, without what an earlier run added */ const b = gunzipSync(fs.readFileSync(f)), N = b.readInt32LE(0); return new Response(gzipSync(b.subarray(0, 8 + N * N * 3 + b.readInt32LE(4) * 2), { level: 1 })); };
+  await import('../src/m2-city/tile.worker'); await g.onmessage({ data: { init: `${process.cwd()}/public/data/` } });
+  for (const [i, q] of keys.entries()) { if (i % n !== k) continue; last = null; await g.onmessage({ data: { key: q } }); if (!last || last.error) throw new Error(`${q}: ${last?.error}`); const hs = last.hs as Int16Array, N = Math.sqrt(hs.length), o = new Int16Array(N * 8); for (let s = 0; s < 4; s++) for (let t = 0; t < N; t++) { o[s * N + t] = hs[at(N, s, t)]; o[(4 + s) * N + t] = hs[at(N, s, t, 1)]; } fs.writeFileSync(`${TMP}/${q}`, Buffer.from(o.buffer)); }
+  process.exit(0);
+}
+fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true }); const n = Number(process.env.HELPERS ?? 4); await Promise.all(Array.from({ length: n }, (_, k) => new Promise<void>((yes, no) => execFile('npx', ['tsx', 'scripts/build-seams.ts'], { env: { ...process.env, SEAMS: `${k}/${n}` }, maxBuffer: 1e8 }, (e, _o, err) => (e ? no(new Error(err.slice(0, 600))) : yes())))));
+const E = new Map(keys.map(k => { const b = fs.readFileSync(`${TMP}/${k}`); return [k, new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))]; })), NEXT = [[0, -1], [0, 1], [-1, 0], [1, 0]], BACK = [1, 0, 3, 2]; let off = 0, points = 0, size = 0;
+const land = new Map<string, Uint8Array>(), read = (k: string) => { const b = gunzipSync(fs.readFileSync(`${DIR}/${k}.bin`)), N = b.readInt32LE(0), L = b.readInt32LE(4); return { b, N, end: 8 + N * N * 2 + L * 2 + N * N }; }; for (const k of keys) { const { b, N, end } = read(k), v = new Uint8Array(N * 4); for (let s = 0; s < 4; s++) for (let t = 0; t < N; t++) v[s * N + t] = b[end - N * N + at(N, s, t, 1)]; land.set(k, v); }
+for (const k of keys) { const { b, N, end } = read(k), [i, j] = k.split('_').map(Number), own = E.get(k)!, rim = new Int16Array(N * 8), kinds = new Uint8Array(N * 4);
+  const min = (a: number, c: number | undefined) => (c === undefined || c === HOLE || c === SEA || a === HOLE || a === SEA ? a : Math.min(a, c));
+  for (let s = 0; s < 4; s++) { const q = `${i + NEXT[s][0]}_${j + NEXT[s][1]}`, o = E.get(q); for (let t = 0; t < N; t++) { let v = min(own[s * N + t], o?.[BACK[s] * N + t]); if (t === 0 || t === N - 1) { /* four squares meet at a corner */ const e = t ? 1 : -1, [a, c] = s < 2 ? [[i + e, j], [i + e, j + NEXT[s][1]]] : [[i, j + e], [i + NEXT[s][0], j + e]]; v = min(min(v, E.get(a.join('_'))?.[s * N + (t ? 0 : N - 1)]), E.get(c.join('_'))?.[BACK[s] * N + (t ? 0 : N - 1)]); } points++; if (v !== own[s * N + t]) off++; rim[s * N + t] = v; rim[(4 + s) * N + t] = o ? o[(4 + BACK[s]) * N + t] : HOLE; kinds[s * N + t] = land.get(q)?.[BACK[s] * N + t] ?? 255; } }
+  const z = gzipSync(Buffer.concat([b.subarray(0, end), Buffer.from(rim.buffer), Buffer.from(kinds.buffer)]), { level: 9 }); fs.writeFileSync(`${DIR}/${k}.bin`, z); size += z.length; }
+fs.rmSync(TMP, { recursive: true, force: true }); console.log(`${keys.length} squares, ${points} edge points, ${off} brought down to their neighbour, ${(size / 1e6).toFixed(1)} MB`); process.exit(0);
