@@ -196,9 +196,13 @@ const ev: { p: P2; v: number }[][] = [];
 const elev = new Grid<number>(25); segs.forEach((s, i) => { if (edges[s.e].st === 1) elev.addSeg(s.a, s.b, i); });
 const nearDeck = (x: number, z: number, pad: number, skip = -1) => { for (const j of elev.near(x, z, 12 + pad)) { const s = segs[j]; if (s.e !== skip && segD(x, z, s.a, s.b).d < edges[s.e].w / 2 + pad) return true; } return false; };
 const aloft = dtm.slice(); for (const [k, h] of span) aloft[k] = h;
+// The terrain model leaves out some bridge decks over water. There the deck keeps the height of the nearest measured part of the same road.
+const measured = new Map<number, [number, number, number][]>(), lent = new Map<number, number>(); const held = (n: number, x: number, z: number) => { let l = measured.get(n); if (!l) { l = []; for (const e of edges) if (e.n === n && e.st === 1) for (let i = 1; i < e.pts.length; i++) { const p = e.pts[i - 1], q = e.pts[i], m = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8)); for (let k = 0; k <= m; k++) { const u = p[0] + (q[0] - p[0]) * k / m, v = p[1] + (q[1] - p[1]) * k / m, h = samp(aloft, u, v); if (h > 3) l.push([u, v, h]); } } measured.set(n, l); } const c = l.map(q => [Math.hypot(q[0] - x, q[1] - z), q[2]]).sort((p, q) => p[0] - q[0]).slice(0, 15).map(q => q[1]).sort((p, q) => p - q); return c[Math.floor(c.length * .7)] ?? 0; };
 const reading = (e: E, x: number, z: number): [number, number] => {
   if (e.st === 2) return [0, 0];
-  if (e.st === 1) { const a = [samp(aloft, x, z), samp(aloft, x + 2, z), samp(aloft, x - 2, z), samp(aloft, x, z + 2), samp(aloft, x, z - 2)].sort((p, q) => q - p); return [a[1], .5]; }
+  if (e.st === 1) { const a = [samp(aloft, x, z), samp(aloft, x + 2, z), samp(aloft, x - 2, z), samp(aloft, x, z + 2), samp(aloft, x, z - 2)].sort((p, q) => q - p);
+    if (!a[0] && e.n >= 0 && wet[Math.round(gz(z)) * W + Math.round(gx(x))]) { const h = held(e.n, x, z); if (h > 12) { lent.set(e.n, (lent.get(e.n) ?? 0) + 1); return [h, .05]; } }
+    return [a[1], .5]; }
   if (nearDeck(x, z, 5)) { const a = around(x, z, 2); return [a[Math.floor(a.length * .15)], .03]; }
   return [samp(dtm, x, z), 1];
 };
@@ -210,6 +214,7 @@ edges.forEach((e, k) => {
 });
 { const at = nodes.map(() => [] as E[]); for (const e of edges) { at[e.a].push(e); at[e.b].push(e); }
   nodes.forEach((p, i) => { const g = at[i].find(e => e.st === 0) ?? at[i].find(e => e.st === 1); if (g) { const [d, w] = reading(g, ...p); V[i].d = V[i].h = d; V[i].w = w; } else { V[i].h = samp(dtm, ...p) - 6; } }); }
+log(`decks over water with no reading, held at the nearest measured height: ${[...lent].map(([n, c]) => `${names[n]?.[0]} ${c}`).join(', ') || 'none'}`);
 // Places where one road passes over another
 type Cross = { u: [number, number, number]; l: [number, number, number] }; const crosses: Cross[] = []; let stacked = 0;
 { const vg = new Grid<number>(20), vs: { e: number; a: { p: P2; v: number }; b: { p: P2; v: number } }[] = []; ev.forEach((L, e) => { for (let i = 1; i < L.length; i++) { vg.addSeg(L[i - 1].p, L[i].p, vs.length); vs.push({ e, a: L[i - 1], b: L[i] }); } });
@@ -302,8 +307,8 @@ log(`buildings trimmed for roads ${cut}`);
 // ---------------------------------------------------------------- 8. write
 const OUT = 'public/data'; fs.rmSync(`${OUT}/t`, { recursive: true, force: true }); /* streets and buildings live beside it and stay */ fs.mkdirSync(`${OUT}/t`, { recursive: true });
 const N = TILE / S + 1, tb = new Map<string, B[]>(); for (const b of all) { let x = 0, z = 0; for (const q of b.r[0]) { x += q[0]; z += q[1]; } const k = `${Math.floor(x / b.r[0].length / TILE)}_${Math.floor(z / b.r[0].length / TILE)}`; tb.get(k)?.push(b) ?? tb.set(k, [b]); }
-// The towers of the great bridges are in the survey as buildings: slim, over 145 m tall, standing at sea level right beside a road more than 40 m up. They are drawn as bare concrete.
-const pylon = (b: B, bot: number, top: number) => { const r = b.r[0]; if (top - bot < 145 || bot > 8) return false; let A = 0, x = 0, z = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; A += p[0] * q[1] - q[0] * p[1]; x += p[0] / r.length; z += p[1] / r.length; }); const yes = Math.abs(A) / 2 < 170 && [...elev.near(x, z, 42)].some(j => { const s = segs[j], q = segD(x, z, s.a, s.b), P = edges[s.e].pts as any as number[][]; return q.d < edges[s.e].w / 2 + 30 && P[s.i][2] > 40; }); if (yes) pylons++; return yes; }; let pylons = 0;
+// The towers of the great bridges are in the survey as buildings: slim, over 130 m tall, standing close to sea level right beside a road more than 40 m up. They are drawn as bare concrete.
+const pylon = (b: B, bot: number, top: number) => { const r = b.r[0]; if (top - bot < 130 || bot > 15) return false; let A = 0, x = 0, z = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; A += p[0] * q[1] - q[0] * p[1]; x += p[0] / r.length; z += p[1] / r.length; }); const yes = Math.abs(A) / 2 < 170 && [...elev.near(x, z, 42)].some(j => { const s = segs[j], q = segD(x, z, s.a, s.b), P = edges[s.e].pts as any as number[][]; return q.d < edges[s.e].w / 2 + 30 && P[s.i][2] > (wet[Math.round(gz(z)) * W + Math.round(gx(x))] ? 25 : 40); }); /* lower decks count only where the tower stands in water */ if (yes) pylons++; return yes; }; let pylons = 0;
 const bridged = new Set(edges.filter(e => e.st === 1).flatMap(e => e.pts.map(p => `${Math.floor(p[0] / TILE)}_${Math.floor(p[1] / TILE)}`))), tiles: string[] = []; let bytes = 0;
 for (let tz = T0[1]; tz < T1[1]; tz++) for (let tx = T0[0]; tx < T1[0]; tx++) {
   const k = `${tx}_${tz}`, ox = (tx - T0[0]) * TILE / S, oz = (tz - T0[1]) * TILE / S; let land = false; const hs = new Int16Array(N * N), cv = new Uint8Array(N * N);

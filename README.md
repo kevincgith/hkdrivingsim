@@ -1,6 +1,6 @@
 # HK Driving Sim
 
-An open-world drive through the real roads of Hong Kong Island, Kowloon and the southern New Territories (Tsuen Wan, Kwai Tsing, Sha Tin, Sai Kung), in the browser. Streets, signs, signals, trees and building heights come from government maps.
+An open-world drive through the real roads of Hong Kong Island, Kowloon, the New Territories and Lantau, in the browser. Streets, signs, signals, trees and building heights come from government maps.
 
 **This is a study aid. On the road, real signs, markings and police directions always come first.** The map data can be out of date or wrong.
 

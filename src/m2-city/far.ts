@@ -1,7 +1,7 @@
 import * as THREE from 'three'; import { TILE } from '../config/areas'; import { get } from './store';
 /** Haze thickens evenly with distance, so hills and towers fade slowly into the sky and do not end at a white wall. `far` on the scene's fog is the distance at which about two thirds of a colour is gone. */
 THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n\tfloat fogFactor = 1. - exp( - max( 0., vFogDepth - fogNear ) / fogFar );\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );\n#endif';
-const M = 128, CH = 30, SEE = 9500;
+const M = 160, CH = 30, SEE = 9500;
 /** The city and hills beyond the squares that are loaded: one box for each tall building and a coarse ground. Any square that has loaded cuts itself out of this picture. */
 export class Far {
   group = new THREE.Group(); private mask = new THREE.DataTexture(new Uint8Array(M * M), M, M, THREE.RedFormat); private parts = new Map<string, THREE.Group>(); private boxes = new Map<string, number[]>();
