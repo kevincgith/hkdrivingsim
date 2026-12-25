@@ -9,21 +9,25 @@ const TOPS = lin(TOP), LEGS = lin(LEG), HAIRS = lin(HAIR), SKINS = lin(SKIN), BA
 const paint = (g: THREE.BufferGeometry, c = 0xffffff) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const k = new THREE.Color(c), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) k.toArray(a, i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 /** A round body from rings of [radius, height], flattened front to back. */
 const turned = (r: [number, number][], n: number, deep: number) => paint(new THREE.LatheGeometry(r.map(q => new THREE.Vector2(...q)), n).scale(1, 1, deep));
+/** Darkens a shape towards chosen heights, as cloth does in its own shade. */
+const shaded = (g: THREE.BufferGeometry, f: (y: number, x: number, z: number) => number) => { const p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) { const k = f(p.getY(i), p.getX(i), p.getZ(i)); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } return g; };
+const spot = (r: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, c: number) => paint(new THREE.SphereGeometry(r, 7, 5).scale(sx, sy, sz).translate(x, y, z), c);
 const limb = (a: number, b: number, len: number) => new THREE.CylinderGeometry(a, b, len, 7, 1, true).translate(0, -len / 2, 0), ball = (r: number, y: number) => new THREE.SphereGeometry(r, 7, 5).translate(0, y, 0);
 /** Lengths in metres for a person 1.72 m tall. */
 const HIP = .89, THIGH = .43, NECK = 1.355, UPPER = .29;
 const enum Part { body, hips, head, cap, long, skirt, bag, thigh, shin, upper, fore, hand, shade }
 function shapes(): THREE.BufferGeometry[] {
   return [
-    turned([[.162, .89], [.157, .97], [.148, 1.05], [.165, 1.18], [.188, 1.32], [.178, 1.39], [.13, 1.435], [.05, 1.47]], 14, .62), turned([[.02, .775], [.11, .785], [.152, .84], [.15, .92], [.12, .97]], 14, .62),
-    mergeGeometries([paint(new THREE.SphereGeometry(.1, 10, 8).scale(.86, 1.18, 1).translate(0, 1.6, 0)), paint(new THREE.CylinderGeometry(.048, .055, .14, 7, 1, true).translate(0, 1.47, .008)), paint(new THREE.SphereGeometry(.018, 5, 4).translate(0, 1.585, -.1))]),
+    mergeGeometries([shaded(turned([[.168, .87], [.166, .9], [.158, .97], [.15, 1.05], [.164, 1.18], [.184, 1.3], [.186, 1.35], [.172, 1.395], [.128, 1.435], [.066, 1.462]], 18, .62), (y, x) => (y < .885 ? .72 : .84 + .16 * Math.min(1, (y - .87) / .35)) * (1 - .14 * Math.max(0, Math.abs(x) / .18 - .7))), paint(new THREE.TorusGeometry(.058, .011, 5, 14).rotateX(Math.PI / 2 - .25).scale(1, 1, .95).translate(0, 1.458, -.002), 0xd2d2d2)]), turned([[.02, .775], [.11, .785], [.152, .84], [.15, .92], [.12, .97]], 14, .62),
+    mergeGeometries([paint(new THREE.SphereGeometry(.1, 10, 8).scale(.86, 1.18, 1).translate(0, 1.6, 0)), paint(new THREE.CylinderGeometry(.048, .055, .14, 7, 1, true).translate(0, 1.47, .008)), spot(.017, .8, 1.35, 1, 0, 1.588, -.1, 0xf4ece8),
+      ...[-1, 1].flatMap(s => [spot(.0125, 1.25, .62, .5, s * .034, 1.615, -.094, 0x2a211d), spot(.016, 1.25, .22, .5, s * .035, 1.638, -.093, 0x4a3a32), spot(.024, .4, 1.2, .8, s * .086, 1.595, .004, 0xf0dcd4)]), spot(.021, 1.1, .3, .5, 0, 1.543, -.09, 0xc07a70), spot(.046, 1, .55, .8, 0, 1.513, -.043, 0xfaf4f2)]),
     paint(new THREE.SphereGeometry(.104, 12, 7, 0, 6.3, 0, 1.55).scale(.93, 1.21, 1.1).rotateX(.46).translate(0, 1.612, .012)),
     paint(new THREE.SphereGeometry(.105, 8, 7).scale(.98, 1.75, .62).translate(0, 1.53, .055)),
     turned([[.15, .98], [.19, .84], [.225, .56]], 11, .8),
     paint(new THREE.BoxGeometry(.27, .38, .13, 1, 1, 1).translate(0, 1.2, .18)),
-    mergeGeometries([paint(limb(.076, .058, THIGH)), paint(ball(.07, -.02))]),
-    mergeGeometries([paint(ball(.056, 0)), paint(limb(.056, .04, .4)), paint(new THREE.BoxGeometry(.085, .075, .24).translate(0, -.42, -.055), 0x4a4a4c)]),
-    mergeGeometries([paint(ball(.049, 0)), paint(limb(.049, .041, UPPER))]),
+    shaded(mergeGeometries([paint(limb(.08, .057, THIGH)), paint(ball(.076, -.02))]), y => .86 + .14 * Math.min(1, -y / .3)),
+    mergeGeometries([paint(ball(.056, 0)), paint(limb(.056, .04, .4)), spot(.05, .88, .8, 1.35, 0, -.415, -.012, 0x55555a), spot(.05, .92, .58, 1.75, 0, -.425, -.085, 0x55555a), paint(new THREE.CylinderGeometry(.05, .05, .018, 12).scale(.95, 1, 2.45).translate(0, -.451, -.05), 0xb9b6b0)]),
+    shaded(mergeGeometries([paint(new THREE.SphereGeometry(.055, 10, 7).scale(.92, 1, .95).translate(0, -.012, 0)), paint(limb(.055, .044, UPPER))]), y => 1 - .12 * Math.min(1, -Math.min(0, y) / UPPER)),
     mergeGeometries([paint(ball(.041, 0)), paint(limb(.04, .031, .24))]), paint(new THREE.SphereGeometry(.042, 6, 5).scale(.7, 1.35, 1).translate(0, -.275, 0)),
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   ];
@@ -90,7 +94,7 @@ export class People {
     const pace = idle ? 0 : Math.min(1.15, p.v / 1.2);
     for (const e of [-1, 1]) {
       const ph = p.step + (e > 0 ? Math.PI : 0), a = Math.sin(ph) * .42 * pace, bend = idle ? 0 : (.08 + Math.max(0, Math.cos(ph)) * .85) * pace, o = e * .076 * w, hx = x + c * o, hz = z + q * o, hy = y + HIP * s; if (!p.skirt || pace) this.set(Part.thigh, hx, hy, hz, a, p.h, limbs, s, p.skirt ? p.skin : p.leg); const f = Math.sin(a) * THIGH * s; this.set(Part.shin, hx + q * f, hy - Math.cos(a) * THIGH * s, hz - c * f, a - bend, p.h, limbs, s, p.shin);
-      const up = idle && p.phone && e > 0, b = up ? .35 : idle ? .04 : -Math.sin(ph) * .4 * pace, k = up ? 1.75 : idle ? .16 : .3 + Math.max(0, -Math.sin(ph)) * .25, m = e * .184 * w, sx = x + c * m, sz = z + q * m, sy = y + NECK * s, g = Math.sin(b) * UPPER * s; this.set(Part.upper, sx, sy, sz, b, p.h, limbs, s, p.top); for (const [part, col] of [[Part.fore, p.sleeve], [Part.hand, p.skin]] as const) this.set(part, sx + q * g, sy - Math.cos(b) * UPPER * s, sz - c * g, b + k, p.h, limbs, s, col);
+      const up = idle && p.phone && e > 0, b = up ? .35 : idle ? .04 : -Math.sin(ph) * .4 * pace, k = up ? 1.75 : idle ? .16 : .3 + Math.max(0, -Math.sin(ph)) * .25, m = e * .173 * w, sx = x + c * m, sz = z + q * m, sy = y + NECK * s, g = Math.sin(b) * UPPER * s; this.set(Part.upper, sx, sy, sz, b, p.h, limbs, s, p.top); for (const [part, col] of [[Part.fore, p.sleeve], [Part.hand, p.skin]] as const) this.set(part, sx + q * g, sy - Math.cos(b) * UPPER * s, sz - c * g, b + k, p.h, limbs, s, col);
     }
   }
 }

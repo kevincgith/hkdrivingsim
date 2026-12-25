@@ -122,6 +122,7 @@ export class Traffic {
       const was = { x: m.x, z: m.z, h: m.h, s: m.s, dir: m.dir, next: m.next, lane: m.lane, p: m.p }; m.s += m.v * dt; if (m.s >= len && m.next >= 0) { const l = this.nextLane(m); m.s -= len; m.dir = m.next; m.lane = l; m.next = this.pick(m.dir, m.kind, m.route); }
       const t = this.pose(m.kind, m.dir, m.s, m.lane), k = m.kind === 5 ? Math.min(1, dt * 9) : 1 - Math.exp(-dt * Math.min(5, .6 + m.v * .5)); m.x += Math.sin(t.h) * m.v * dt; m.z -= Math.cos(t.h) * m.v * dt; m.x += (t.x - m.x) * k; m.z += (t.z - m.z) * k; m.h += wrap(t.h - m.h) * k; m.p += (t.p - m.p) * k;
       const b = this.body(m), old = this.bodies[i]; for (let j = 0; j <= TOTAL; j++) { const o = this.bodies[j]; if (j === i || Math.abs(o.x - m.x) > 14 || Math.abs(o.z - m.z) > 14) continue; const g = overlap(b, o, .08, HIGH); if (g > .02 && g > overlap(old, o, .08, HIGH) + 1e-4) { Object.assign(m, was); m.v = 0; m.room = 0; return; } }
+      for (const o of this.parked) if (Math.abs(o.x - m.x) < 14 && Math.abs(o.z - m.z) < 14) { const g = overlap(b, o, .05); if (g > .02 && g > overlap(old, o, .05) + 1e-4) { Object.assign(m, was); m.v = 0; m.room = 0; return; } }
       m.y += (this.floor(m, t.y) - m.y) * Math.min(1, dt * 12); b.y = m.y; this.bodies[i] = b; const go = m.v * dt; m.run += go; if (go > .001) m.turn += (Math.max(-.6, Math.min(.6, Math.atan(this.models[m.look].base * wrap(m.h - was.h) / go))) - m.turn) * Math.min(1, dt * 6);
     });
     this.draw(car);
