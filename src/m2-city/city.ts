@@ -41,8 +41,10 @@ export class City {
         vec3 dark = vec3( .022, .044, .012 ), leafy = mix( dark, mix( b.rgb, a.rgb, a.a ), max( a.a, b.a ) * .85 ) * ( .62 + .5 * clump ) * ( 1. + .25 * patchy );
         diffuseColor.rgb = mix( diffuseColor.rgb, leafy, green * steep * ( .72 + .28 * clump ) ); }`); };
     // Pavers give way to soil on planted ground, and to plain concrete on grey strips.
-    this.mats.w.onBeforeCompile = s => { s.uniforms.grass = { value: this.mats.t.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grass;').replace('#include <map_fragment>', `#include <map_fragment>
-      vec4 turf = texture2D( grass, vMapUv * .222 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * turf.rgb, smoothstep( .025, .0, vColor.r - vColor.g ) );`); };
+    this.mats.w.onBeforeCompile = s => { s.uniforms.grass = { value: this.mats.t.map }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand;').replace('#include <project_vertex>', '#include <project_vertex>\nvLand = ( modelMatrix * vec4( transformed, 1. ) ).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grass; varying vec3 vLand;').replace('#include <map_fragment>', `#include <map_fragment>
+      vec4 turf = texture2D( grass, vMapUv * .222 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * turf.rgb, smoothstep( .025, .0, vColor.r - vColor.g ) );`).replace('#include <color_fragment>', `#include <color_fragment>
+      // A strip between two roads at different heights is a concrete wall where it is steep, stained from the top.
+      vec3 face = abs( normalize( cross( dFdx( vLand ), dFdy( vLand ) ) ) ); float sheer = smoothstep( .8, .68, face.y ); if ( sheer > 0. ) { float along = face.x > face.z ? vLand.z : vLand.x; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .235, .25, .26 ) * ( .45 + .4 * texture2D( grass, vec2( along * .23, vLand.y * .03 ) ).g + .2 * texture2D( grass, vec2( along, vLand.y ) * .4 ).g ) * ( 1. - .35 * smoothstep( .02, .0, abs( fract( along / 6. ) - .5 ) ) ), sheer ); }`); };
     // Posts, signals, signs and railings right between the following camera and the car fade out, so none blocks the view.
     for (const m of [this.mats.g, this.mats.f, ...this.mats.l]) this.near(m); this.near(this.mats.q, true);
     let left = this.workers.length, ok!: () => void; this.ready = new Promise(r => { ok = r; });
