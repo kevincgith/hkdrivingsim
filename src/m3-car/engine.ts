@@ -47,6 +47,14 @@ export class Engine {
   private pic: 'auto' | 'low' | 'high' = 'auto'; quality(q: 'auto' | 'low' | 'high') { this.pic = q; this.ratio = q === 'low' ? .8 : Math.min(devicePixelRatio, q === 'high' ? 2 : 1.75); this.slow = 0; this.size(); }
   /** One picture without moving time on, for changes made while the game is paused. */
   still() { if (this.view !== 'bird' && this.city.has(this.car.x, this.car.z)) { this.traffic.update(0, this.car); this.people.update(0, this.car.x, this.car.z, this.cam, this.car); } this.gl.render(this.scene, this.cam); }
+  /** Sharpness follows the speed of the machine, both ways: about a second of slow frames lowers it, a calm spell raises it a step. If a raise turns out too much, the next try waits twice as long. */
+  private smooth = 0; private wait = 8; private tried = -1e9;
+  private sharpen(dt: number) {
+    if (this.pic !== 'auto') return; const top = Math.min(devicePixelRatio, 1.75), now = this.gl.getPixelRatio();
+    this.slow = dt > .026 ? this.slow + 1 : Math.max(0, this.slow - .5); this.smooth = dt < .0185 ? this.smooth + dt : Math.max(0, this.smooth - dt * 3);
+    if (this.slow > 60 && now > .8) { if (this.clock - this.tried < 10) this.wait = Math.min(240, this.wait * 2); this.ratio = Math.max(.8, now * .8); this.slow = this.smooth = 0; this.size(); }
+    else if (this.smooth > this.wait && this.ratio < top) { this.ratio = Math.min(top, this.ratio * 1.12); this.smooth = 0; this.tried = this.clock; this.size(); }
+  }
   size() { const c = this.gl.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.gl.setPixelRatio(Math.min(this.ratio, Math.max(1, Math.sqrt(MAXPX * (this.pic === 'high' ? 2 : 1) / (w * h))))); this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 74 : 62; this.cam.updateProjectionMatrix(); }
   start() { const f = (t: number) => { requestAnimationFrame(f); const dt = Math.min(.1, (t - this.last) / 1000 || .016); this.last = t; if (document.hidden || this.asleep) return; this.step(dt); }; requestAnimationFrame(f); }
   step(dt: number) {
@@ -54,7 +62,7 @@ export class Engine {
     const { car, cam } = this; this.place(dt); this.city.tick(this.clock += dt); this.city.dim(car.map.edges[car.edge]?.st === 2 && this.view !== 'bird', car.x, car.y, car.z, dt); this.city.group.userData.bird = this.view === 'bird'; this.city.showBuildings = !this.lands && this.view !== 'bird'; this.city.update(this.view === 'bird' ? this.bird.x : car.x, this.view === 'bird' ? this.bird.z : car.z, false, car.y); this.lands?.update(car.x, car.z); this.shade();
     if (this.mirrors.enabled && this.view !== 'bird') this.mirrors.shoot(this.gl, this.scene, car, this.body); this.gl.render(this.scene, cam); if (this.mirrors.enabled && this.view !== 'bird') this.mirrors.draw(this.gl);
     this.fps += (1 / Math.max(dt, .001) - this.fps) * .05; this.frames.push(dt); if (this.frames.length > 600) this.frames.shift();
-    this.slow = dt > .026 ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 60 && this.ratio > .8 && this.pic === 'auto') { this.ratio = Math.max(.8, this.ratio * .8); this.slow = 0; this.size(); }
+    this.sharpen(dt);
   }
   private place(dt: number) {
     const { car, cam } = this, st = car.map.edges[car.edge]?.st, g = st === 0 ? (this.city.surface(car.x, car.z, car.y, this.level) ?? NaN) - car.y : 0; this.lift += ((isNaN(g) ? 0 : g) - this.lift) * Math.min(1, dt * 12); const Y = car.y + this.lift; this.body.position.set(car.x, Y, car.z); this.body.rotation.set(car.pitch, -car.h, 0, 'YXZ'); this.body.visible = this.view !== 'bird'; const inside = this.view === 'driver', live = this.paused ? 0 : dt, rpm = this.drive ? car.rpm : 1300 + (Math.abs(car.v) % 9) * 220; this.rolled += car.v * live;

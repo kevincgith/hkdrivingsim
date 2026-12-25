@@ -165,7 +165,12 @@ function rooted(tr: Float32Array, land: Mesh, x0: number, z0: number, pave: Uint
   for (let t = 0; t < tr.length; t += 6) { const u = tr[t] - x0, v = tr[t + 2] - z0, y = isNaN(top[t / 6]) ? tr[t + 1] : top[t / 6] - .1;
     // The tree survey and the road survey differ in places. No tree stands in a traffic lane; those in lay-bys and car parks stay.
     if (pave[Math.max(0, Math.min(TILE - 1, Math.floor(v))) * TILE + Math.max(0, Math.min(TILE - 1, Math.floor(u)))] === 1 && map.near(tr[t], tr[t + 2], 12).some(h => map.edges[h.e].st === 0 && h.d < map.edges[h.e].w / 2 + .2)) continue;
-    const near = cells[Math.max(0, Math.min(W - 1, Math.floor(v / C))) * W + Math.max(0, Math.min(W - 1, Math.floor(u / C)))]; if (near.some(q => q.lo < y + 3 && q.hi > y + 1 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inRing(u + a, v + b, q.r)))) continue; o.push(tr[t], y, tr[t + 2], tr[t + 3], tr[t + 4], tr[t + 5]); }
+    const near = cells[Math.max(0, Math.min(W - 1, Math.floor(v / C))) * W + Math.max(0, Math.min(W - 1, Math.floor(u / C)))]; if (near.some(q => q.lo < y + 3 && q.hi > y + 1 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inRing(u + a, v + b, q.r)))) continue;
+    // Narrow hill roads are drawn from a standard width, so a tree at the real edge can stand on the line cars drive along. It is left out too.
+    if (map.near(tr[t], tr[t + 2], 10).some(h => { const e = map.edges[h.e], o = h.d * h.side; return e.st !== 1 && Math.abs(h.y - y) < 4 && ((map.open(h.e * 2) && Math.abs(map.laneOffset(h.e * 2, h.s) - o) < 1) || (map.open(h.e * 2 + 1) && Math.abs(-map.laneOffset(h.e * 2 + 1, e.len - h.s) - o) < 1)); })) continue;
+    // A tree under a flyover grows no higher than the space below it, and where that is under 3 m there is none.
+    const r = Math.min(1.5, tr[t + 3] / 3), deck = Math.min(1e9, ...map.near(tr[t], tr[t + 2], 16).filter(h => map.edges[h.e].st === 1 && h.y > y - .5 && map.out(h) < r).map(h => h.y - 1.6)), tall = Math.min(tr[t + 4], deck - y); if (tall < Math.min(3, tr[t + 4])) continue;
+    o.push(tr[t], y, tr[t + 2], tall < tr[t + 4] ? Math.min(tr[t + 3], tall) : tr[t + 3], tall, tr[t + 5]); }
   return new Float32Array(o);
 }
 /** Shrubs on steep green banks close to a street, where flat painted leaves would be seen edge on. Which bank carries shrubs, and how many, is a guess. Listed like trees, with 2 as their kind. */
