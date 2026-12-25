@@ -82,7 +82,7 @@ export class RoadMap {
   /** The strip of tarmac a road may use at this point, from left to right of its recorded line as seen by the driver. */
   span(d: Dir, s: number): [number, number] {
     const e = this.edges[d >> 1]; if (e.st !== 1 || !this.decks[e.i]) return this.strip(d, s, this.spans); let [a, b] = this.strip(d, s, this.decks); const n = Math.max(1, e.ln ?? 1, e.ow ? 1 : 2);
-    if (this.spans[e.i]) { const [l, r] = this.strip(d, s, this.spans); a = Math.max(a, l); b = Math.min(b, r); } // a central railing stands on the deck
+    if (this.spans[e.i]) { [a, b] = this.strip(d, s, this.spans); } // measured lanes: beside a central railing, or across a deck that several lines share
     // Lanes on a flyover keep clear of the barriers, and are no wider than real ones, so they stay in the middle of a broad deck.
     const m = (a + b) / 2, w = Math.min(Math.max(b - a - 1, Math.min(e.w, b - a)), n * 3.7) / 2; return [m - w, m + w]; }
   /** Whether a raised railing from (ax, az) to (bx, bz) is the central one of a flyover: traffic runs the other way on its far side, or another road does further off.
