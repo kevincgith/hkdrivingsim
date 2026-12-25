@@ -8,7 +8,9 @@ const UP = [0, 1, 0], ROAD = [120, 122, 125], BED = [138, 134, 126], PAVE = [186
 /** Bend signs with arrow heads, drawn pointing left. */
 const BEND = /^(414|588|589)$/;
 /** Widths in metres of signs that are not of the usual size. The manual gives 0.4 m of height for 414 and 0.6 m of width for 589; the others are guesses. */
-const WIDE: Record<string, number> = { 414: 1.17, 588: 1.1, 589: .6, 271: 1.6, 272: 1.6, 140: 1.2, 191: 1, 216: 1.5 };
+const WIDE: Record<string, number> = { 414: 1.17, 588: 1.1, 589: .6, 271: 1.6, 272: 1.6, 140: 1.2, 191: 1, 216: 1.5, 2606: 1.6, 2607: 1.3, 2612: 1.2 };
+/** Blue pointers for people on foot, 35 cm high. */
+const FLAG = /^\d+[LR]$/;
 type P = [number, number];
 export interface Out { c: Buf; s: Buf; w: Buf; m: Buf; f: Buf; g: Buf; q: Buf; n: Buf; l0: Buf; l1: Buf }
 /** Survey pieces rarely meet exactly, which leaves notches of 10 or 20 cm in a kerb. A tight cluster of corners in an otherwise straight run becomes one point. The rule looks only
@@ -130,7 +132,7 @@ export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atl
   const points = (h: NonNullable<ReturnType<typeof by>>, x: number, z: number, fx: number, fz: number) => { const e = map.edges[h.e], q = map.pose(h.e * 2, h.s), along = -(q.fx * fx + q.fz * fz); if (Math.abs(along) < .5) return e.ow ? Math.sign(q.fx * fz - q.fz * fx) : 0; const s = along > 0 ? 1 : -1, at = (d: number) => map.pose(h.e * 2, Math.max(0, Math.min(e.len, h.s + d * s))), a = at(-12), b = at(15), turn = (a.fx * b.fz - a.fz * b.fx) * s, side = (h.x - x) * fz - (h.z - z) * fx; return Math.abs(turn) > .139 && turn > 0 === side > 0 ? Math.sign(turn) : 0; };
   // Stop and give-way signs marked as raised belong to a street right below. Other raised ones never stand in a lane of the deck.
   for (const [x0, z0, ang, high1, ids] of D.signs) { const lv = high1 && ids.some(i => i === '101' || i === '102') && lower([X + x0 / 100, Z + z0 / 100]) ? 0 : high1; let x = X + x0 / 100, z = Z + z0 / 100; if (!lv) { const k = kerb(x, z); if (!k) continue; [x, z] = k; } const h = by(x, z, lv), known = ids.filter(i => atlas[i]); if (!known.length || !h || buried(x, z)) continue; const [fx, fz] = facing(ang, h, lv), bend = known.some(i => BEND.test(i)) ? points(h, x, z, fx, fz) : 0; if (known.every(i => BEND.test(i)) && !bend) continue; if (lv && map.out(h) < -.3) { const at = aside(h, x, z); if (!at) continue; [x, z] = at; } const y0 = H(x, z, lv) + K, plate = (i: string) => (/^([78]\d\d|37\d\d)$/.test(i) ? 1 : 0), W = /motorway|trunk/.test(map.edges[h.e].cl ?? '') ? .75 : .6;
-    const list = known.filter(i => bend || !BEND.test(i)).sort((a, b) => plate(a) - plate(b)).slice(0, 4).map(i => { const A = atlas[i], w = WIDE[i] ?? (A[4] >= 1 ? W : W * Math.max(.55, A[4])); return { A, w, t: w / A[4], turn: BEND.test(i) && bend > 0 }; }); let y = y0 + (known.every(i => BEND.test(i)) ? 1 : 2.1) + list.reduce((s, p) => s + p.t + .03, 0); mark(); post(x, z, y0 - .2, y - .02, .035, STEEL);
+    const list = known.filter(i => bend || !BEND.test(i)).sort((a, b) => plate(a) - plate(b)).slice(0, 4).map(i => { const A = atlas[i], w = WIDE[i] ?? (FLAG.test(i) ? .35 * A[4] : A[4] >= 1 ? W : W * Math.max(.55, A[4])); return { A, w, t: w / A[4], turn: BEND.test(i) && bend > 0 }; }); let y = y0 + (known.every(i => BEND.test(i)) ? 1 : 2.1) + list.reduce((s, p) => s + p.t + .03, 0); mark(); post(x, z, y0 - .2, y - .02, .035, STEEL);
     for (const { A, w, t, turn } of list) { panel(o.q, x + fx * .05, y - t / 2, z + fz * .05, fx, fz, w, t, turn ? [A[2], A[3], A[0], A[1]] : [A[0], A[3], A[2], A[1]]); y -= t + .03; } done(4, x, y0, z); }
   if (board) boards(board, { map, H, inRoad, post, mark, done, g: o.g, n: o.n });
   const heads: [number, number, number, number, boolean][] = []; // every head already hung: where, which way it faces, vehicle or not
