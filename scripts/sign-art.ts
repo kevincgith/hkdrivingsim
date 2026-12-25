@@ -79,5 +79,7 @@ export function notes(raw: P[][], pl: Plate[]): string[] {
 /** Real size of each plate in metres. Most drawings are at one tenth of full size; where a note gives the size in millimetres, that is used. */
 export function sizes(raw: P[][], pl: Plate[]): { s: [number, number][]; read: number } {
   const free = notes(raw, pl).flatMap(t => [...t.matchAll(/(\d{3,4})[xX](\d{3,4})/g)].map(m => [Number(m[1]) / 1000, Number(m[2]) / 1000] as [number, number])).filter(([w, h]) => w > .3 && h > .2 && w < 16 && h < 7); let read = 0;
-  const s = pl.map(p => { const W = (p.b[2] - p.b[0]) / 10, H = (p.b[3] - p.b[1]) / 10; let k = -1, d = .4; free.forEach(([w, h], i) => { const e = Math.abs(Math.log(w / h / (W / H))) + Math.abs(Math.log(Math.sqrt(w * h / (W * H)))) * .3; if (e < d) { d = e; k = i; } }); if (k < 0) return [W, H] as [number, number]; read++; const f = Math.sqrt(free[k][0] * free[k][1] / (W * H)); return [W * f, H * f] as [number, number]; }); return { s, read };
+  const fs: number[] = [], s = pl.map(p => { const W = (p.b[2] - p.b[0]) / 10, H = (p.b[3] - p.b[1]) / 10; let k = -1, d = .4; free.forEach(([w, h], i) => { const e = Math.abs(Math.log(w / h / (W / H))) + Math.abs(Math.log(Math.sqrt(w * h / (W * H)))) * .3; if (e < d) { d = e; k = i; } }); if (k < 0) { fs.push(0); return [W, H] as [number, number]; } read++; const f = Math.sqrt(free[k][0] * free[k][1] / (W * H)); fs.push(f); return [W * f, H * f] as [number, number]; });
+  // A drawing has one scale, so plates without a readable size take that of the others beside them.
+  const known = fs.filter(Boolean).sort((a, b) => a - b), f = known[known.length >> 1]; if (f) s.forEach((q, i) => { if (!fs[i]) { q[0] *= f; q[1] *= f; } }); return { s, read };
 }
