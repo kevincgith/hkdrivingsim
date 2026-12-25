@@ -1,0 +1,1 @@
+var e={e:835e3,n:815e3};export{e as t};
