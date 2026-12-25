@@ -17,6 +17,8 @@ export class RoadMap {
   bans = new Map<string, RawTurn>(); longBans: { dirs: Dir[]; t: RawTurn }[] = []; nsrOf = new Map<number, RawNsr[]>();
   /** For roads whose recorded width does not fit the kerbs: how far each side of the usable tarmac is from the recorded one, in decimetres, every SPAN metres. */
   spans: Record<number, number[]> = {};
+  /** Surveyed edges of raised roads, in the same form. */
+  decks: Record<number, number[]> = {};
   private grid = new Map<number, number[]>(); private names: RoadFile['names'];
 
   constructor(f: RoadFile) {
@@ -76,7 +78,15 @@ export class RoadMap {
   /** Sideways offset, positive to the right, of the lane a left-driving car should use. */
   laneOffset(d: Dir, s = 0) { const e = this.edges[d >> 1], [a, b] = this.span(d, s); return e.ow ? (e.ln && e.ln > 1 ? a + (b - a) / e.ln / 2 : (a + b) / 2) : a + (b - a) / 4; }
   /** The strip of tarmac a road may use at this point, from left to right of its recorded line as seen by the driver. */
-  span(d: Dir, s: number): [number, number] { const e = this.edges[d >> 1], H = e.w / 2, l = this.spans[d >> 1]; if (!l) return [-H, H]; const n = l.length / 2 - 1, q = Math.max(0, Math.min(n, ((d & 1 ? e.len - s : s) / e.len) * n)), i = Math.min(n - 1, Math.floor(q)), t = q - i, a = -H + (l[i * 2] * (1 - t) + l[i * 2 + 2] * t) / 10, b = H + (l[i * 2 + 1] * (1 - t) + l[i * 2 + 3] * t) / 10; return d & 1 ? [-b, -a] : [a, b]; }
+  span(d: Dir, s: number): [number, number] {
+    const e = this.edges[d >> 1]; if (e.st !== 1 || !this.decks[e.i]) return this.strip(d, s, this.spans); const [a, b] = this.strip(d, s, this.decks), n = Math.max(1, e.ln ?? 1, e.ow ? 1 : 2);
+    // Lanes on a flyover keep clear of the barriers, and are no wider than real ones, so they stay in the middle of a broad deck.
+    const m = (a + b) / 2, w = Math.min(Math.max(b - a - 1, Math.min(e.w, b - a)), n * 3.7) / 2; return [m - w, m + w]; }
+  /** From edge to edge of the deck of a raised road, left and right of its recorded line. */
+  deck(e: number, s: number): [number, number] { return this.strip(e * 2, s, this.decks); }
+  /** How far a place found by near() lies outside that road; negative inside it. */
+  out(h: Hit): number { const e = this.edges[h.e]; if (e.st !== 1 || !this.decks[h.e]) return h.d - e.w / 2; const [a, b] = this.deck(h.e, h.s), o = h.d * h.side; return Math.max(a - o, o - b); }
+  private strip(d: Dir, s: number, from: Record<number, number[]>): [number, number] { const e = this.edges[d >> 1], H = e.w / 2, l = from[d >> 1]; if (!l) return [-H, H]; const n = l.length / 2 - 1, q = Math.max(0, Math.min(n, ((d & 1 ? e.len - s : s) / e.len) * n)), i = Math.min(n - 1, Math.floor(q)), t = q - i, a = -H + (l[i * 2] * (1 - t) + l[i * 2 + 2] * t) / 10, b = H + (l[i * 2 + 1] * (1 - t) + l[i * 2 + 3] * t) / 10; return d & 1 ? [-b, -a] : [a, b]; }
   lanePose(d: Dir, s: number): Pose { const p = this.pose(d, s), o = this.laneOffset(d, s); p.x += -p.fz * o; p.z += p.fx * o; return p; }
 
   /** Roads within r metres, nearest first. With y given, roads on another level are left out. */

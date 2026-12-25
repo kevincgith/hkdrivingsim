@@ -2,7 +2,7 @@
 import { get } from './store'; import { prints } from './prints'; import { gaps } from './gaps';
 import { streets, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, tunnel } from './tunnel'; import type { BoardFile } from './boards';
 import { ShapeUtils, Vector2 } from 'three';
-import { RoadMap, loadRoads } from '../m1-data/graph';
+import { RoadMap, loadRoads, loadSpans } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
 import { Heights } from '../m1-data/height'; import { inRing } from '../config/geo';
 
@@ -129,14 +129,17 @@ function trees(hs: Int16Array, cv: Uint8Array, N: number, x0: number, z0: number
   return new Float32Array(o);
 }
 
-type Pt = { x: number; y: number; z: number; rx: number; rz: number; s: number };
+type Pt = { x: number; y: number; z: number; rx: number; rz: number; s: number; lo?: number; hi?: number };
 /** Points along an edge with a smoothed sideways vector (pointing right when travelling a to b). */
 function rail(e: number): Pt[] {
   const E = map.edges[e], n = E.cum.length, o: Pt[] = [];
   for (let i = 0; i < n; i++) { let fx = 0, fz = 0; for (const j of [i, i + 1]) { if (j < 1 || j >= n) continue; const dx = E.pts[j * 3] - E.pts[j * 3 - 3], dz = E.pts[j * 3 + 2] - E.pts[j * 3 - 1], l = Math.hypot(dx, dz) || 1; fx += dx / l; fz += dz / l; } const l = Math.hypot(fx, fz) || 1, m = i && i < n - 1 ? Math.min(1.6, 2 / l) : 1; o.push({ x: E.pts[i * 3], y: E.pts[i * 3 + 1], z: E.pts[i * 3 + 2], rx: -fz / l * m, rz: fx / l * m, s: E.cum[i] }); }
-  return o;
+  if (E.st !== 1) return o;
+  // The edges of a raised road follow the survey, so long stretches are cut every 6 m.
+  const q: Pt[] = [], set = (p: Pt) => { const [lo, hi] = map.deck(e, p.s); p.lo = lo; p.hi = hi; q.push(p); }; for (let i = 0; i < n; i++) { if (i) { const a = o[i - 1], b = o[i], k = Math.ceil((b.s - a.s) / 6.5); for (let j = 1; j < k; j++) { const t = j / k; set({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t, s: a.s + (b.s - a.s) * t }); } } set(o[i]); }
+  return q;
 }
-const other = (e: number, x: number, z: number, y: number, pad: number) => map.near(x, z, 9, y, 2).some(h => h.e !== e && h.d < map.edges[h.e].w / 2 + pad);
+const other = (e: number, x: number, z: number, y: number, pad: number) => map.near(x, z, 9, y, 2).some(h => h.e !== e && map.out(h) < pad);
 
 function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, D: StreetFile | null) {
   /** Pillars under flyovers, which the car can hit. */ const piers: number[] = [];
@@ -151,10 +154,12 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
   // Flyovers: a deck with thin edges over a narrower beam, concrete barriers with a steel rail on the outside, a dirty strip where traffic never drives, and joints across the road. The shapes are typical ones, not measured.
   const conc = new Buf(), metal = new Buf(), side = (P: number[][], uv: [number, number][], n: number[], c: number[]) => { const k = P.map((p, i) => conc.v(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[i][0], uv[i][1]))[0]; conc.i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
   // Where two raised roads part or meet, the wedge between them is paved wherever the survey shows paint on it, and has no barrier across it.
-  const wedge = new Set<string>(), spans: number[][] = [], edgesAt = (x: number, z: number) => map.near(x, z, 14).filter(q => map.edges[q.e].st === 1).map(q => ({ ...q, o: q.d - map.edges[q.e].w / 2 })).sort((p, q) => p.o - q.o);
-  const between = (x: number, z: number) => { const l = edgesAt(x, z), p = l[0]; if (!p || p.o < .05) return null; const q = l.find(q => q.e !== p.e && Math.abs(q.y - p.y) < 2.2 && p.o + q.o < 11 && (q.x - x) * (p.x - x) + (q.z - z) * (p.z - z) < -.3 * p.d * q.d); return q ? [p, q] : null; };
+  const wedge = new Set<string>(), spans: number[][] = [], edgesAt = (x: number, z: number) => map.near(x, z, 14).filter(q => map.edges[q.e].st === 1).map(q => ({ ...q, o: map.out(q) })).sort((p, q) => p.o - q.o);
+  const between = (x: number, z: number) => { const l = edgesAt(x, z), p = l[0]; if (!p || p.o < .05) return null; const q = l.find(q => q.e !== p.e && Math.abs(q.y - p.y) < 1.3 && p.o + q.o < 11 && (q.x - x) * (p.x - x) + (q.z - z) * (p.z - z) < -.3 * p.d * q.d); return q ? [p, q] : null; };
   if (D) for (const [, lv, , , , l] of D.lines) if (lv) { let X = 0, Z = 0; for (let i = 0; i < l.length; i += 2) { const ax = X, az = Z; X += l[i]; Z += l[i + 1]; if (!i) continue; const L = Math.hypot(X - ax, Z - az) / 100, n = Math.max(1, Math.ceil(L)); for (let k = 0; k <= n; k++) { const x = tx * TILE + (ax + (X - ax) * k / n) / 100, z = tz * TILE + (az + (Z - az) * k / n) / 100, b = between(x, z); if (!b) continue; const [p, q] = b, u = (h: typeof p) => { const t = (h.o + .7) / h.d; return [x + (h.x - x) * t, z + (h.z - z) * t]; }, [a, c] = [u(p), u(q)], m = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) * 2); spans.push([a[0], a[1], c[0], c[1]]); for (let j = 0; j <= m; j++) wedge.add(`${Math.floor(a[0] + (c[0] - a[0]) * j / m)}_${Math.floor(a[1] + (c[1] - a[1]) * j / m)}`); } } }
-  { const top = (x: number, z: number) => { const l = edgesAt(x, z), p = l[0], q = l.find(q => q.e !== p.e && Math.abs(q.y - p.y) < 2.4); if (!p) return NaN; const a = Math.max(0, p.o), b = q ? Math.max(0, q.o) : 0; return (q && a + b > .01 ? (p.y * b + q.y * a) / (a + b) : p.y) - .03; };
+  // Small holes between the painted bars are paved too.
+  for (let pass = 0; pass < 2; pass++) { const has = (i: number, j: number) => wedge.has(`${i}_${j}`) || (edgesAt(i + .5, j + .5)[0]?.o ?? 9) < .1, add: string[] = []; for (const k of wedge) { const [i, j] = k.split('_').map(Number); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (!wedge.has(`${u}_${v}`) && [1, 2, 3].some(q => has(u + a * q, v + b * q)) && between(u + .5, v + .5)) add.push(`${u}_${v}`); } } add.forEach(k => wedge.add(k)); }
+  { const top = (x: number, z: number) => { const l = edgesAt(x, z), p = l[0], q = l.find(q => q.e !== p.e && Math.abs(q.y - p.y) < 1.5); if (!p) return NaN; const a = Math.max(0, p.o), b = q ? Math.max(0, q.o) : 0; return (q && a + b > .01 ? (p.y * b + q.y * a) / (a + b) : p.y) - .03; };
     for (const k of wedge) { const [i, j] = k.split('_').map(Number); if (!inT(i + .5, j + .5)) continue; const y = [top(i, j), top(i + 1, j), top(i + 1, j + 1), top(i, j + 1)]; if (y.some(isNaN) || Math.max(...y) - Math.min(...y) > 1.6) continue; for (const [d, c] of [[0, WORN], [-.5, SHADY]] as const) s.quad([i, y[0] + d, j], [i, y[3] + d, j + 1], [i + 1, y[2] + d, j + 1], [i + 1, y[1] + d, j], up, c); }
     // One straight low wall closes each open end.
     const done: number[][] = []; for (const [ax, az, cx, cz] of spans) { const L = Math.hypot(cx - ax, cz - az), mx = (ax + cx) / 2, mz = (az + cz) / 2; if (L < 3.4 || !inT(mx, mz)) continue; const ux = (cx - ax) / L, uz = (cz - az) / L;
@@ -164,20 +169,21 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
   /** Whether the road carries on past this point of a deck's edge. */
   const joined = (e: number, x: number, z: number, y: number, nx: number, nz: number) => other(e, x, z, y, 0) || wedge.has(`${Math.floor(x + nx * .5)}_${Math.floor(z + nz * .5)}`);
   const deckOf = (e: number, E: RoadMap['edges'][number], a: Pt, b: Pt, h: number, rx: number, rz: number) => {
-    const strip = (o0: number, y0: number, o1: number, y1: number, c: number[]) => { const l = Math.hypot(o1 - o0, y1 - y0) || 1, n = [rx * (y1 - y0) / l, -(o1 - o0) / l, rz * (y1 - y0) / l], u0 = a.s / 8, u1 = b.s / 8, v0 = (Math.abs(y1 - y0) > .1 ? y0 : o0) / 4, v1 = v0 + l / 4 * Math.sign(Math.abs(y1 - y0) > .1 ? y1 - y0 : o1 - o0); side([at(a, o0, y0), at(b, o0, y0), at(b, o1, y1), at(a, o1, y1)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], n, c); };
-    const inset = Math.min(1.7, h * .5), ends = [-h, h];
+    // Offsets are given as a side and a distance in from its edge, since the edges need not run parallel.
+    const off = (p: Pt, g: number, k: number) => (g > 0 ? (p.hi ?? h) - k : (p.lo ?? -h) + k), strip = (g0: number, k0: number, y0: number, g1: number, k1: number, y1: number, c: number[]) => { const o0 = off(a, g0, k0), o1 = off(a, g1, k1), q0 = off(b, g0, k0), q1 = off(b, g1, k1); const l = Math.hypot(o1 - o0, y1 - y0) || 1, n = [rx * (y1 - y0) / l, -(o1 - o0) / l, rz * (y1 - y0) / l], u0 = a.s / 8, u1 = b.s / 8, v0 = (Math.abs(y1 - y0) > .1 ? y0 : o0) / 4, v1 = v0 + l / 4 * Math.sign(Math.abs(y1 - y0) > .1 ? y1 - y0 : o1 - o0); side([at(a, o0, y0), at(b, q0, y0), at(b, q1, y1), at(a, o1, y1)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], n, c); };
+    const inset = Math.min(1.7, h * .5), ends = [0, 0];
     for (const g of [-1, 1]) {
-      const open = ![[a, 0], [b, 0], [a, .5]].some(([p, t]) => { const P = p as Pt, q = t as number, X = P.x + (b.x - P.x) * q + rx * (h + .2) * g, Z = P.z + (b.z - P.z) * q + rz * (h + .2) * g; return joined(e, X, Z, P.y, rx * g, rz * g); }); if (!open) continue;
-      const o = h * g, z = (k: number) => o - k * g, face = (k0: number, y0: number, k1: number, y1: number, c: number[]) => { if (g > 0) strip(z(k0), y0, z(k1), y1, c); else strip(z(k1), y1, z(k0), y0, c); };
-      face(.42, .1, .42, 0, BARE); face(.26, .34, .42, .1, BARE); face(.2, .84, .26, .34, BARE); face(0, .84, .2, .84, CAPPED); face(0, -.38, 0, .84, BARE); face(inset * .8, -.62, 0, -.38, SHADY); face(inset, -1.25, inset * .8, -.62, SHADY); ends[g < 0 ? 0 : 1] = z(inset);
-      { const [l, q] = g > 0 ? [z(.95), z(.42)] : [z(.42), z(.95)]; s.quad(at(a, l, .012), at(a, q, .012), at(b, q, .012), at(b, l, .012), up, GRIME); }
+      const open = ![[a, 0], [b, 0], [a, .5]].some(([p, t]) => { const P = p as Pt, q = t as number, o = off(P, g, 0) * (1 - q) + off(b, g, 0) * q + .2 * g, X = P.x + (b.x - P.x) * q + rx * o, Z = P.z + (b.z - P.z) * q + rz * o; return joined(e, X, Z, P.y, rx * g, rz * g); }); if (!open) continue;
+      const z = (k: number, p: Pt = a) => off(p, g, k), zt = (k: number, t: number) => z(k) + (z(k, b) - z(k)) * t, face = (k0: number, y0: number, k1: number, y1: number, c: number[]) => { if (g > 0) strip(g, k0, y0, g, k1, y1, c); else strip(g, k1, y1, g, k0, y0, c); };
+      face(.42, .1, .42, 0, BARE); face(.26, .34, .42, .1, BARE); face(.2, .84, .26, .34, BARE); face(0, .84, .2, .84, CAPPED); face(0, -.38, 0, .84, BARE); face(inset * .8, -.62, 0, -.38, SHADY); face(inset, -1.25, inset * .8, -.62, SHADY); ends[g < 0 ? 0 : 1] = inset;
+      { const [l, q] = g > 0 ? [.95, .42] : [.42, .95]; s.quad(at(a, z(l), .012), at(a, z(q), .012), at(b, z(q, b), .012), at(b, z(l, b), .012), up, GRIME); }
       // The rail stands only on the outer edge, not on a barrier between two carriageways.
-      if (map.near((a.x + b.x) / 2 + rx * (h + 3) * g, (a.z + b.z) / 2 + rz * (h + 3) * g, 6, (a.y + b.y) / 2, 2.5).some(q => q.e !== e && map.edges[q.e].st === 1)) continue;
-      const n = [rx * g, 0, rz * g]; for (const y of [1.02, 1.22]) { metal.quad(at(a, z(.07), y), at(a, z(.07), y + .07), at(b, z(.07), y + .07), at(b, z(.07), y), n, RAIL); metal.quad(at(a, z(.13), y + .07), at(a, z(.07), y + .07), at(b, z(.07), y + .07), at(b, z(.13), y + .07), up, RAIL); }
-      for (let S = Math.ceil(a.s / 2.5) * 2.5; S < b.s; S += 2.5) { const t = (S - a.s) / (b.s - a.s || 1), P = (k: number, y: number, f: number) => [a.x + (b.x - a.x) * t + rx * z(k) + rz * f, a.y + (b.y - a.y) * t + y, a.z + (b.z - a.z) * t + rz * z(k) - rx * f]; metal.quad(P(.05, .82, -.05), P(.05, 1.29, -.05), P(.05, 1.29, .05), P(.05, .82, .05), n, RAIL); metal.quad(P(.15, .82, 0), P(.12, 1.29, 0), P(.05, 1.29, 0), P(.05, .82, 0), [rz, 0, -rx], RAIL); }
+      if (map.near((a.x + b.x) / 2 + rx * (zt(0, .5) + 3 * g), (a.z + b.z) / 2 + rz * (zt(0, .5) + 3 * g), 6, (a.y + b.y) / 2, 2.5).some(q => q.e !== e && map.edges[q.e].st === 1)) continue;
+      const n = [rx * g, 0, rz * g]; for (const y of [1.02, 1.22]) { metal.quad(at(a, z(.07), y), at(a, z(.07), y + .07), at(b, z(.07, b), y + .07), at(b, z(.07, b), y), n, RAIL); metal.quad(at(a, z(.13), y + .07), at(a, z(.07), y + .07), at(b, z(.07, b), y + .07), at(b, z(.13, b), y + .07), up, RAIL); }
+      for (let S = Math.ceil(a.s / 2.5) * 2.5; S < b.s; S += 2.5) { const t = (S - a.s) / (b.s - a.s || 1), P = (k: number, y: number, f: number) => [a.x + (b.x - a.x) * t + rx * zt(k, t) + rz * f, a.y + (b.y - a.y) * t + y, a.z + (b.z - a.z) * t + rz * zt(k, t) - rx * f]; metal.quad(P(.05, .82, -.05), P(.05, 1.29, -.05), P(.05, 1.29, .05), P(.05, .82, .05), n, RAIL); metal.quad(P(.15, .82, 0), P(.12, 1.29, 0), P(.05, 1.29, 0), P(.05, .82, 0), [rz, 0, -rx], RAIL); }
     }
-    strip(ends[0], -1.25, ends[1], -1.25, SHADY); // underside
-    for (let S = Math.max(14, Math.ceil((a.s - 14) / 28) * 28 + 14); S < b.s && S < E.len - 8; S += 28) { if (S < a.s) continue; const t = (S - a.s) / (b.s - a.s || 1), P = (k: number, f: number) => [a.x + (b.x - a.x) * t + rx * k + rz * f, a.y + (b.y - a.y) * t + .016, a.z + (b.z - a.z) * t + rz * k - rx * f]; s.quad(P(-h + .42, -.32), P(h - .42, -.32), P(h - .42, .32), P(-h + .42, .32), up, PATCH); s.quad(P(-h + .42, -.05), P(h - .42, -.05), P(h - .42, .05), P(-h + .42, .05).map((v, i) => (i === 1 ? v + .003 : v)), up, GAP); }
+    strip(-1, ends[0], -1.25, 1, ends[1], -1.25, SHADY); // underside
+    for (let S = Math.max(14, Math.ceil((a.s - 14) / 28) * 28 + 14); S < b.s && S < E.len - 8; S += 28) { if (S < a.s) continue; const t = (S - a.s) / (b.s - a.s || 1), lo = off(a, -1, .42) * (1 - t) + off(b, -1, .42) * t, hi = off(a, 1, .42) * (1 - t) + off(b, 1, .42) * t, P = (k: number, f: number) => [a.x + (b.x - a.x) * t + rx * k + rz * f, a.y + (b.y - a.y) * t + .016, a.z + (b.z - a.z) * t + rz * k - rx * f]; s.quad(P(lo, -.32), P(hi, -.32), P(hi, .32), P(lo, .32), up, PATCH); s.quad(P(lo, -.05), P(hi, -.05), P(hi, .05), P(lo, .05).map((v, i) => (i === 1 ? v + .003 : v)), up, GAP); }
   };
   /** A round column with a head that widens to carry the beam. */
   const column = (p: { x: number; y: number; z: number; fx: number; fz: number }, g: number, h: number) => {
@@ -191,12 +197,12 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     const E = map.edges[e], r = rail(e), h = E.w / 2; if (D && E.st === 0) continue; if (E.st === 2) tunnel(e, r, { map, s, x, ground, inT, other });
     for (let i = 1; i < r.length; i++) {
       const a = r[i - 1], b = r[i]; if (!inT((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const n1 = [-a.rx, 0, -a.rz], n2 = [a.rx, 0, a.rz], th = E.st === 0 ? 1.6 : 0;
-      if (E.st !== 2) s.quad(at(a, -h), at(a, h), at(b, h), at(b, -h), up, E.st === 1 ? WORN : ASPHALT);
+      if (E.st !== 2) s.quad(at(a, a.lo ?? -h), at(a, a.hi ?? h), at(b, b.hi ?? h), at(b, b.lo ?? -h), up, E.st === 1 ? WORN : ASPHALT);
       if (th && E.st === 0) { s.quad(at(a, -h, -th), at(a, -h), at(b, -h), at(b, -h, -th), n1, DECK); s.quad(at(a, h), at(a, h, -th), at(b, h, -th), at(b, h), n2, DECK); }
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mz = (a.z + b.z) / 2, rx = (a.rx + b.rx) / 2, rz = (a.rz + b.rz) / 2;
       if (E.st === 1) { // a stretch whose edge is only partly open is drawn in short pieces, so the barrier stops at the right place
-        const L = b.s - a.s, n = Math.ceil(L / 2), mix = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t, s: a.s + L * t });
-        const mixed = n > 1 && [-1, 1].some(g => { let was: boolean | null = null; for (let k = 0; k <= n; k++) { const p = mix(k / n), v = joined(e, p.x + rx * (h + .2) * g, p.z + rz * (h + .2) * g, p.y, rx * g, rz * g); if (was !== null && v !== was) return true; was = v; } return false; });
+        const L = b.s - a.s, n = Math.ceil(L / 2), mix = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t, s: a.s + L * t, lo: a.lo! + (b.lo! - a.lo!) * t, hi: a.hi! + (b.hi! - a.hi!) * t });
+        const mixed = n > 1 && [-1, 1].some(g => { let was: boolean | null = null; for (let k = 0; k <= n; k++) { const p = mix(k / n), o = (g > 0 ? p.hi! : p.lo!) + .2 * g, v = joined(e, p.x + rx * o, p.z + rz * o, p.y, rx * g, rz * g); if (was !== null && v !== was) return true; was = v; } return false; });
         if (mixed) for (let k = 0; k < n; k++) deckOf(e, E, k ? mix(k / n) : a, k < n - 1 ? mix((k + 1) / n) : b, h, rx, rz); else deckOf(e, E, a, b, h, rx, rz); }
       if (E.st === 2) {
         // The tunnel itself is built above. Where the height model has a hole, a lid keeps the sky out.
@@ -213,7 +219,7 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
           const [A1, B1] = g > 0 ? [a, b] : [b, a]; // keeps both sides facing up and out
           w.quad(at(A1, o), at(A1, o, K), at(B1, o, K), at(B1, o), [-c.rx * g, 0, -c.rz * g], KERB, .5); w.quad(at(A1, o, K), at(A1, k, K), at(B1, k, K), at(B1, o, K), up, KERB, .5); w.quad(at(A1, k, K), at(A1, f, K), at(B1, f, K), at(B1, k, K), up, PAVE, .5); w.quad(at(A1, f, K), at(A1, f, -.9), at(B1, f, -.9), at(B1, f, K), [c.rx * g, 0, c.rz * g], KERB, .5); } } }
     // The great bridges hang clear of the water: no pillars where a road is more than 48 m above the sea.
-    if (E.st === 1) for (let S = 14; S < E.len - 8; S += 28) { const p = map.pose(e * 2, S); if (!inT(p.x, p.z)) continue; const g = ground(p.x, p.z); if (isNaN(g) || p.y - g < 4.5 || (g < 1.5 && p.y > 48) || map.near(p.x, p.z, 9).some(q => q.e !== e && q.y < p.y - 2 && q.d < map.edges[q.e].w / 2 + 1)) continue; const c = 0.8; { const q = [[-c, -c], [c, -c], [c, c], [-c, c]]; for (let i = 0; i < 4; i++) piers.push(p.x + q[i][0], p.z + q[i][1], p.x + q[(i + 1) % 4][0], p.z + q[(i + 1) % 4][1], g - 1, p.y - 1.1); } column(p, g, h); }
+    if (E.st === 1) for (let S = 14; S < E.len - 8; S += 28) { const p = map.pose(e * 2, S), [lo, hi] = map.deck(e, S), h = (hi - lo) / 2; p.x -= p.fz * (lo + hi) / 2; p.z += p.fx * (lo + hi) / 2; if (!inT(p.x, p.z)) continue; const g = ground(p.x, p.z); if (isNaN(g) || p.y - g < 4.5 || (g < 1.5 && p.y > 48) || map.near(p.x, p.z, 9).some(q => q.e !== e && q.y < p.y - 2 && q.d < map.edges[q.e].w / 2 + 1)) continue; const c = 0.8; { const q = [[-c, -c], [c, -c], [c, c], [-c, c]]; for (let i = 0; i < 4; i++) piers.push(p.x + q[i][0], p.z + q[i][1], p.x + q[(i + 1) % 4][0], p.z + q[(i + 1) % 4][1], g - 1, p.y - 1.1); } column(p, g, h); }
     // Markings that the data supports: a divider between opposite directions, recorded lanes, direction arrows and no-stopping lines.
     if (D && E.st === 1) continue; const trim = Math.min(E.len * .3, h + 1.5);
     if (!E.ow && E.len > 12) line(r, 0, .14, WHITE, trim, E.len - trim, 2, 4);
@@ -256,7 +262,7 @@ function walls(d: Int16Array, x0: number, z0: number, pave: Uint8Array) {
 self.onmessage = async (ev: MessageEvent) => {
   const q = ev.data;
   if (q.init) {
-    base = q.init; map = await loadRoads(base + 'roads.bin'); cover = await get(base + 'b/index.json').then(r => (r.ok ? r.json() : { cover: [] })).then(i => i.cover).catch(() => []);
+    base = q.init; map = await loadRoads(base + 'roads.bin'); map.decks = await loadSpans(base + 'decks.bin').catch(() => ({})); cover = await get(base + 'b/index.json').then(r => (r.ok ? r.json() : { cover: [] })).then(i => i.cover).catch(() => []);
     const js = (u: string) => get(base + u).then(r => (r.ok ? (u.endsWith('.bin') ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))) : r).json() : null)).catch(() => null), [ix, sy, at] = await Promise.all([js('s/index.json'), js('s/sym.bin'), js('s/signs.json')]); faces = await js('s/boards.bin') ?? {}; if (ix && sy) { stops = await js('s/stops.json') ?? []; real = new Set(ix); shapes = sy; atlas = at ?? {}; } const add = (m: Map<string, number[]>, k: string, v: number) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (l[l.length - 1] !== v && !l.includes(v)) l.push(v); };
     for (const e of map.edges) for (let i = 1; i < e.cum.length; i++) add(byTile, `${Math.floor((e.pts[i * 3] + e.pts[i * 3 - 3]) / 2 / TILE)}_${Math.floor((e.pts[i * 3 + 2] + e.pts[i * 3 - 1]) / 2 / TILE)}`, e.i);
     map.nodes.forEach((p, i) => add(nodeTile, `${Math.floor(p[0] / TILE)}_${Math.floor(p[1] / TILE)}`, i)); postMessage({ ready: true }); return;

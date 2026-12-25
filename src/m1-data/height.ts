@@ -8,7 +8,7 @@ export class Heights {
    *  With `ref`, roads on another deck than that height are left out. */
   private mix(x: number, z: number, ref = NaN): number {
     let y = 0, w = 0;
-    for (const r of [16, 45]) { for (const h of this.map.near(x, z, r)) { const e = this.map.edges[h.e]; if (e.st !== this.level || (!isNaN(ref) && Math.abs(h.y - ref) > APART)) continue; const o = Math.max(0, h.d - e.w / 2) + h.d * .12, q = 1 / (o * o + .25) ** 2; y += h.y * q; w += q; } if (w) break; }
+    for (const r of [16, 45]) { for (const h of this.map.near(x, z, r)) { const e = this.map.edges[h.e]; if (e.st !== this.level || (!isNaN(ref) && Math.abs(h.y - ref) > APART)) continue; const o = Math.max(0, this.map.out(h)) + h.d * .12, q = 1 / (o * o + .25) ** 2; y += h.y * q; w += q; } if (w) break; }
     return w ? y / w : NaN;
   }
   private raw(i: number, j: number): number {
@@ -23,7 +23,7 @@ export class Heights {
   }
   /** `like` is a height already known to be close, such as the car's; it picks the deck where several are stacked. */
   at(x: number, z: number, like = NaN): number {
-    if (this.split(x, z)) { let best = 1e9, ref = NaN; for (const h of this.map.near(x, z, 16)) { const e = this.map.edges[h.e]; if (e.st !== this.level) continue; const c = Math.max(0, h.d - e.w / 2) + h.d * .12 + (isNaN(like) ? 0 : Math.abs(h.y - like) * 4); if (c < best) { best = c; ref = h.y; } } if (!isNaN(ref)) return this.mix(x, z, ref); }
+    if (this.split(x, z)) { let best = 1e9, ref = NaN; for (const h of this.map.near(x, z, 16)) { const e = this.map.edges[h.e]; if (e.st !== this.level) continue; const c = Math.max(0, this.map.out(h)) + h.d * .12 + (isNaN(like) ? 0 : Math.abs(h.y - like) * 4); if (c < best) { best = c; ref = h.y; } } if (!isNaN(ref)) return this.mix(x, z, ref); }
     const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j; let y = 0, w = 0;
     for (const [a, b, k] of [[i, j, (1 - u) * (1 - v)], [i + 1, j, u * (1 - v)], [i, j + 1, (1 - u) * v], [i + 1, j + 1, u * v]] as const) { if (k < 1e-6) continue; const h = this.raw(a, b); if (!isNaN(h)) { y += h * k; w += k; } } return w ? y / w : NaN;
   }

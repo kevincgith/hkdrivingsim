@@ -24,8 +24,19 @@ export class City {
     this.mats.r.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       float worn = texture2D( map, vMapUv * .037 ).g * .6 + texture2D( map, vMapUv * .011 + .31 ).g * .4; diffuseColor.rgb *= clamp( 1. + ( worn - .85 ) * .7, .94, 1.05 );`); };
     // Built-up ground no source describes is paved like the pavements beside it. Green land keeps its soil texture.
-    this.mats.t.onBeforeCompile = s => { s.uniforms.pave = { value: this.mats.w.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pave;').replace('#include <map_fragment>', `#include <map_fragment>
-      vec4 slab = texture2D( pave, vMapUv * 4.5 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * slab.rgb, smoothstep( .0, .02, vColor.r - vColor.g ) );`); };
+    // Green slopes are covered in scrub: leaves in clumps of several sizes, denser and darker where it is steep. Flat green stays grass, a little uneven.
+    const scrub = this.wood[0].map!; scrub.wrapS = scrub.wrapT = THREE.RepeatWrapping;
+    this.mats.t.onBeforeCompile = s => { s.uniforms.pave = { value: this.mats.w.map }; s.uniforms.scrub = { value: scrub };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand; varying vec3 vRise;').replace('#include <project_vertex>', '#include <project_vertex>\nvLand = ( modelMatrix * vec4( transformed, 1. ) ).xyz; vRise = normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pave; uniform sampler2D scrub; varying vec3 vLand; varying vec3 vRise;').replace('#include <map_fragment>', `#include <map_fragment>
+      vec4 slab = texture2D( pave, vMapUv * 4.5 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * slab.rgb, smoothstep( .0, .02, vColor.r - vColor.g ) );`).replace('#include <color_fragment>', `#include <color_fragment>
+      float green = smoothstep( .012, .06, vColor.g - vColor.r ); if ( green > 0. ) {
+        vec3 up = normalize( vRise ), side = abs( up ); float steep = smoothstep( .025, .13, 1. - up.y ); vec2 q = side.y > .72 ? vLand.xz : side.x > side.z ? vLand.zy : vLand.xy;
+        float big = texture2D( map, vLand.xz * .013 ).g + texture2D( map, vLand.xz * .031 + .4 ).g, patchy = clamp( ( big - 1.7 ) * 3., -1., 1. );
+        diffuseColor.rgb *= 1. + .16 * patchy * green;
+        vec4 a = texture2D( scrub, q * .31 ), b = texture2D( scrub, q.yx * .113 + .37 ), c = texture2D( scrub, q * .043 + .7 ); float clump = b.a * .5 + c.a * .5;
+        vec3 dark = vec3( .022, .044, .012 ), leafy = mix( dark, mix( b.rgb, a.rgb, a.a ), max( a.a, b.a ) * .85 ) * ( .62 + .5 * clump ) * ( 1. + .25 * patchy );
+        diffuseColor.rgb = mix( diffuseColor.rgb, leafy, green * steep * ( .72 + .28 * clump ) ); }`); };
     // Pavers give way to soil on planted ground, and to plain concrete on grey strips.
     this.mats.w.onBeforeCompile = s => { s.uniforms.grass = { value: this.mats.t.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grass;').replace('#include <map_fragment>', `#include <map_fragment>
       vec4 turf = texture2D( grass, vMapUv * .222 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * turf.rgb, smoothstep( .025, .0, vColor.r - vColor.g ) );`); };
