@@ -150,3 +150,5 @@
 148. **Lamps on flyovers.** Where two decks run into one, a lamp whose place falls more than 0.6 m inside the other deck's lanes is left out: six on and around the Island.
 149. **Tree trunks.** Trees stood on thick brown posts. They now have a slim grey-brown trunk that leans a little and forks into the crown. The shape is made up and the same for every tree except palms; only place, height and spread come from data, where it has them.
 150. **Tree crowns.** Crowns near the car were solid balls of leaves. Each is now seven separate leaf masses at the ends of the branches, with gaps between them, and a slightly duller green. The shape is made up and the same for every tree except palms. Trees farther than 300 m keep the simple crown.
+151. **Tram bed.** Tram rails lie in a strip of pale concrete, as seen on Causeway Road and King's Road. The rails come from the survey; the strip's width (about 0.8 m each side of a rail), its colour, and its use along the whole line are guesses.
+152. **Trees in traffic lanes.** The tree survey and the road survey differ in places. A tree on tarmac and inside a traffic lane is left out; trees in lay-bys and car parks stay.

@@ -163,6 +163,8 @@ function rooted(tr: Float32Array, land: Mesh, x0: number, z0: number, pave: Uint
   const C = 20, W = Math.ceil(TILE / C), cells: { r: number[][]; lo: number; hi: number }[][] = Array.from({ length: W * W }, () => []), o: number[] = [];
   for (let k = 0; k < bd.length;) { const lo = bd[k++] / 10, hi = bd[k++] / 10; k++; const nr = bd[k++]; for (let r = 0; r < nr; r++) { const n = bd[k++], q: number[][] = []; for (let i = 0; i < n; i++) q.push([bd[k++] / 10, bd[k++] / 10]); if (r) continue; const b = { r: q, lo, hi }, c = (v: number) => Math.max(0, Math.min(W - 1, Math.floor(v / C))), X = q.map(p => p[0]), Z = q.map(p => p[1]); for (let j = c(Math.min(...Z)); j <= c(Math.max(...Z)); j++) for (let i = c(Math.min(...X)); i <= c(Math.max(...X)); i++) cells[j * W + i].push(b); } }
   for (let t = 0; t < tr.length; t += 6) { const u = tr[t] - x0, v = tr[t + 2] - z0, y = isNaN(top[t / 6]) ? tr[t + 1] : top[t / 6] - .1;
+    // The tree survey and the road survey differ in places. No tree stands in a traffic lane; those in lay-bys and car parks stay.
+    if (pave[Math.max(0, Math.min(TILE - 1, Math.floor(v))) * TILE + Math.max(0, Math.min(TILE - 1, Math.floor(u)))] === 1 && map.near(tr[t], tr[t + 2], 12).some(h => map.edges[h.e].st === 0 && h.d < map.edges[h.e].w / 2 + .2)) continue;
     const near = cells[Math.max(0, Math.min(W - 1, Math.floor(v / C))) * W + Math.max(0, Math.min(W - 1, Math.floor(u / C)))]; if (near.some(q => q.lo < y + 3 && q.hi > y + 1 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inRing(u + a, v + b, q.r)))) continue; o.push(tr[t], y, tr[t + 2], tr[t + 3], tr[t + 4], tr[t + 5]); }
   return new Float32Array(o);
 }
