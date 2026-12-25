@@ -1,8 +1,8 @@
 /** Progress kept in this browser only. */
 export interface Card { right: number; wrong: number; streak: number; due: number }
 /** Choices made on the settings screen. */
-export interface Settings { people: 'off' | 'few' | 'normal' | 'many'; traffic: 'off' | 'light' | 'normal'; camera: 'chase' | 'driver'; assist: boolean; mirrors: boolean; junctions: boolean; sound: boolean; picture: 'auto' | 'low' | 'high' }
-export const DEFAULTS: Settings = { people: 'few', traffic: 'normal', camera: 'chase', assist: true, mirrors: true, junctions: true, sound: true, picture: 'auto' };
+export interface Settings { people: 'off' | 'few' | 'normal' | 'many'; traffic: 'off' | 'light' | 'normal'; blood: boolean; camera: 'chase' | 'driver'; assist: boolean; mirrors: boolean; junctions: boolean; sound: boolean; picture: 'auto' | 'low' | 'high' }
+export const DEFAULTS: Settings = { people: 'few', traffic: 'normal', blood: true, camera: 'chase', assist: true, mirrors: true, junctions: true, sound: true, picture: 'auto' };
 export interface Saved { v: 1; cards: Record<string, Card>; driven: Record<string, number>; roads: Record<string, 1>; n: number; right: number; total: number; lang?: 'en' | 'zh'; set?: Partial<Settings> }
 export interface Box { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'hk-driving-sim';

@@ -9,7 +9,8 @@ const LIFT = (m: THREE.MeshLambertMaterial) => { const up = (v: string) => `${v}
 const FAR = 380;
 const NONE = new Uint8Array(0);
 /** Shapes are kept only by the graphics card: once it has them, the page's own copy is let go. */
-function gone(this: THREE.BufferAttribute) { (this as { array: unknown }).array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); }
+/** Shapes are dropped from memory once the graphics chip has them. A check that measures them sets `keepShapes` first. */
+function gone(this: THREE.BufferAttribute) { if (!(globalThis as { keepShapes?: boolean }).keepShapes) (this as { array: unknown }).array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); }
 export function slim(g: THREE.BufferGeometry) { for (const k in g.attributes) (g.attributes[k] as THREE.BufferAttribute).onUpload(gone); g.index?.onUpload(gone); }
 /** Blocks closer than this get full-size photos. */
 const NEAR = 150;

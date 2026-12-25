@@ -71,6 +71,8 @@ export class Car {
   /** Notes a hit at a place on the body, `x` to the right and `f` ahead, from something that lies towards n. */
   mark(x: number, f: number, nx: number, nz: number, hard: number) { if (hard < 1.1 || this.marks.length > 8) return; this.marks.push({ x, f, nx: nz * this.fx - nx * this.fz, nf: nx * this.fx + nz * this.fz, hard }); this.wear = Math.min(1.6, this.wear + hard * hard / 420); }
   /** The hardest contact since the sound last asked, in m/s. */ thud = 0;
+  /** A person hit at this speed: a thump and a little speed lost. */ struck(v: number) { this.v *= .955; this.thud = Math.max(this.thud, Math.min(9, 1.2 + v * .3)); this.diveV -= Math.min(.12, v * .006); }
+  /** Something soft under the wheels. */ over(n: number) { const k = Math.min(1, n / 4); this.heaveV += .22 + k * .35; this.rollV += (Math.random() - .5) * .35 * k; this.v *= 1 - .02 * k; this.thud = Math.max(this.thud, 1 + k * 1.6); }
   /** Contact with a kerb or wall that lies towards n. The speed into it is lost, rubbing costs a share of it more, and the nose is turned along it so that the car slides on. */
   private rub(nx: number, nz: number, dt: number, a?: number) {
     const { fx, fz } = this; let vx = fx * this.v - fz * this.u, vz = fz * this.v + fx * this.u; const into = vx * nx + vz * nz; if (into > 0) { vx -= nx * into; vz -= nz * into; const s = Math.hypot(vx, vz), t = Math.max(.6, 1 - .35 * Math.max(0, into - .5) / (s || 1)); vx *= t; vz *= t; if (into > .8) { this.heaveV += Math.min(.35, into * .08); this.thud = Math.max(this.thud, into); { const l = nz * fx - nx * fz, f = nx * fx + nz * fz; this.mark(l * .86, (a ?? Math.sign(f) * 1.22) + f * .84, nx, nz, into); } } }
