@@ -48,6 +48,7 @@
     "letters:build": "tsx scripts/letters.ts",
     "people:build": "tsx scripts/build-people.ts",
     "buildings:open": "tsx scripts/open-roads.ts",
+    "crossings:build": "tsx scripts/build-crossings.ts",
     "stoplines:build": "tsx scripts/build-stoplines.ts",
     "seams:build": "tsx scripts/build-seams.ts",
     "boards:build": "tsx scripts/build-boards.ts",
