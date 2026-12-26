@@ -38,6 +38,8 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 | Change view | V | View |
 | Real photo of this spot | | Photo |
 | Reset to nearest road | R | Reset |
+| Turn around (180 degrees) | T | Turn around |
+| Look around | Drag with the mouse | Drag across the screen |
 | Map | M | Map |
 
 ## What is real and what is not
