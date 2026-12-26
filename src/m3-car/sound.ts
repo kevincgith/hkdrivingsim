@@ -1,7 +1,7 @@
 /** Engine, road and tyre sound, all made in the browser. Nothing is created until the first key press, tap or click. */
 export interface Heard { rpm: number; load: number; speed: number; slip: number; inside: boolean; /** How hard the car was knocked, in m/s. */ thud?: number; /** Something was knocked over: how hard, from 0 to 1, and how heavy it was, from 0 to 1. */ clang?: [number, number] | null; /** Another driver's horn, from 0 to 1 by how close it is. */ horn?: number }
 export class Sound {
-  /** Set to false to silence it. */ on = true; /** From 0 to 1. */ volume = .2; /** Whether rain is falling. */ rain = false;
+  /** Set to false to silence it. */ on = true; /** From 0 to 1. */ volume = .2; /** Whether rain is falling. */ rain = false; /** From 0 in the open to 1 deep in a tunnel, where rain goes quiet. */ cave = 0;
   private ctx: AudioContext | null = null; private osc: { o: OscillatorNode; k: number }[] = []; private g: Record<'out' | 'engine' | 'road' | 'tyre', GainNode> = null!; private f: Record<'cabin' | 'engine' | 'road' | 'tyre', BiquadFilterNode> = null!; private next = 0; private noise: AudioBuffer | null = null; private quiet = 0;
   constructor() { const go = () => { for (const t of ['pointerdown', 'keydown'] as const) removeEventListener(t, go); try { this.start(); } catch { /* No sound on this device. */ } }; for (const t of ['pointerdown', 'keydown'] as const) addEventListener(t, go); document.addEventListener('visibilitychange', () => { if (document.hidden) this.ctx?.suspend().catch(() => {}); else this.ctx?.resume().catch(() => {}); }); }
   private start() {
@@ -30,6 +30,6 @@ export class Sound {
   hear(s: Heard) {
     const c = this.ctx; if (!c || c.state !== 'running') return; if (s.thud && this.on) this.knock(s.thud); if (s.clang && this.on) this.clang(s.clang); if (s.horn && this.on) this.horn(s.horn); if (c.currentTime < this.next) return; const t = c.currentTime; this.next = t + .03; const to = (p: AudioParam, v: number, k = .05) => p.setTargetAtTime(v, t, k), v = Math.abs(s.speed), out = this.g.out.gain;
     out.cancelScheduledValues(t); out.setTargetAtTime(this.on ? this.volume : 0, t, .08); out.setTargetAtTime(0, t + .3, .1); for (const { o, k } of this.osc) to(o.frequency, s.rpm / 30 * k, .03);
-    to(this.f.engine.frequency, 180 + s.rpm * .09 + s.load * 900); to(this.g.engine.gain, .28 + s.load * .4 + s.rpm / 22000); to(this.f.road.frequency, 180 + v * 26); to(this.fall.gain, this.rain ? .22 : 0, .4); to(this.g.road.gain, Math.min(1.1, v * .035)); to(this.g.tyre.gain, v > 4 ? Math.min(.9, Math.max(0, s.slip - .85) * 1.4) : 0, .06); to(this.f.cabin.frequency, s.inside ? 1100 : 6500, .15);
+    to(this.f.engine.frequency, 180 + s.rpm * .09 + s.load * 900); to(this.g.engine.gain, .28 + s.load * .4 + s.rpm / 22000); to(this.f.road.frequency, 180 + v * 26); to(this.fall.gain, this.rain ? .22 * (1 - this.cave) : 0, .4); to(this.g.road.gain, Math.min(1.1, v * .035)); to(this.g.tyre.gain, v > 4 ? Math.min(.9, Math.max(0, s.slip - .85) * 1.4) : 0, .06); to(this.f.cabin.frequency, s.inside ? 1100 : 6500, .15);
   }
 }
