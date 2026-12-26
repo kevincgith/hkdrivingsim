@@ -172,3 +172,4 @@
 170. **Tram rails** are drawn dark in their concrete bed, as they look in street photos, and keep their own height between the bed and the paint.
 171. **Photo buildings, five more sheets** (11-SW-7A, 7B, 11-SE-1D, 6A, 7B: Kennedy Town, Sai Ying Pun, North Point, Quarry Bay). There are now 6,952 models in 165 blocks. Models of road tunnels in the footbridge set are left out, since the game draws its own.
 172. **Drain grates** stand in the gutter about every 26 m of kerb. Their places are a guess: no survey of them was found. Yellow lines run over them, as in street photos.
+173. **Walls without a photo.** Parts of the photo buildings are one even grey in the source, because nothing was recorded there. They now show concrete panels in that same grey. The panel pattern is made up; the shape and the colour are the source's.
