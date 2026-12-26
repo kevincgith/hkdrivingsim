@@ -24,6 +24,6 @@ float roll( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 
 		// the row of buildings opposite, then open sky above it
 		float row = ( ( vSpot.x + cameraPosition.x ) * .8 + vSpot.z + cameraPosition.z ) * .02 + atan( back.z, back.x ) * 5., step1 = roll( vec2( floor( row ), 1. ) ), step2 = roll( vec2( floor( row ) + 1., 1. ) ), top = .16 + .42 * mix( step1, step2, smoothstep( .94, 1., fract( row ) ) );
 		vec3 up = mix( vec3( .60, .71, .80 ), vec3( .13, .29, .52 ), clamp( back.y * 1.25, 0., 1. ) ), wall = mix( vec3( .10, .10, .105 ), vec3( .27, .25, .22 ), step1 ) * ( .75 + .5 * smoothstep( -.1, .4, back.y ) );
-		outgoingLight = mix( outgoingLight, mix( wall, up, smoothstep( top - .03, top + .03, back.y ) ), clamp( pane * part, 0., 1. ) );
+		outgoingLight = mix( outgoingLight, mix( wall, up, smoothstep( top - .03, top + .03, back.y ) ) * ( 1. - .95 * airSky.x ), clamp( pane * part, 0., 1. ) ); outgoingLight += airRoom( id + floor( face.xz * 5. + .5 ) * 17. ) * pane * airSky.x * .5;
 	}
 	#include <opaque_fragment>`); }; return m; }

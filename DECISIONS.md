@@ -180,3 +180,11 @@
 178. **Ground behind retaining walls** stops where a surveyed street begins. It used to run on over the carriageway, as on Salisbury Road.
 179. **Hankow Road's street trees** are missing. Street View shows them, but the government tree data has none there, so none are drawn.
 180. **More photo buildings:** Hung Hom, the Tsim Sha Tsui waterfront, Shau Kei Wan and Chai Wan, nine more sheets. Photo buildings now take 420 MB and all game data 635 MB of the 1 GB the site may use.
+181. **Photo buildings in three new towns:** Kwun Tong, Sha Tin and Tsuen Wan, six sheets.
+182. **Noise covers.** The covered part of the Island Eastern Corridor at North Point is taken from the Lands Department's own flyover models. Our own lamp posts and sign gantries are left out under it, since the model has its own.
+183. **Heights of raised roads** now also lean on the road surface of the government's flyover models, where the survey has no height nearby. Against surveyed heights the models are typically 0.13 m out, 9 in 10 within 0.48 m.
+184. **Paint on raised roads** stays on one deck from end to end. A line that crosses two decks, so that its deck cannot be told, is left out. Broken lines the survey holds twice are drawn once.
+185. **Floating buildings.** Some building models stop short of the ground. Their walls are carried down in plain concrete, which is a guess.
+186. **Islands beside tram tracks** are bare concrete, as Street View shows on Des Voeux Road Central and King's Road. They used to be planted.
+187. **Night, dusk and rain.** Street lamps stand where the survey has them; their colour and strength are guesses. Which windows are lit is made up, since the photos were taken by day, and so are the lamps of shops. Lit windows are drawn only where the photo is dark, as glass is.
+188. **Missing stop lines.** The government's drawings have a stop line near 345 of about 910 crossings on roads in the Hong Kong Island area. Some crossings need none, but Street View shows one on Lockhart Road at Luard Road that the drawings lack. None are added.

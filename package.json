@@ -49,6 +49,7 @@
     "seams:build": "tsx scripts/build-seams.ts",
     "boards:build": "tsx scripts/build-boards.ts",
     "buildings:fetch": "tsx scripts/fetch-buildings.ts",
+    "buildings:float": "tsx scripts/find-floating.ts",
     "buildings:build": "tsx scripts/build-buildings.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -4,7 +4,13 @@ import * as THREE from 'three'; import { TILE } from '../config/areas'; import {
 export const BLOCK = TILE / 2;
 export interface Index { unit: number; cover: number[][]; tiles: Record<string, number> }
 /** The photos already hold real shade, so their dark parts are lifted; bright parts stay as they are. */
-const LIFT = (m: THREE.MeshLambertMaterial) => { const up = (v: string) => `${v} = pow( ${v}, vec3( .74 ) );`; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${up('diffuseColor.rgb')}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = emissive * ${'pow( texture2D( emissiveMap, vEmissiveMapUv ).rgb, vec3( .74 ) )'};`); }; return m; };
+const LIFT = (m: THREE.MeshLambertMaterial) => { const up = (v: string) => `${v} = pow( ${v}, vec3( .74 ) );`; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${up('diffuseColor.rgb')}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = emissive * ${'pow( texture2D( emissiveMap, vEmissiveMapUv ).rgb, vec3( .74 ) )'};
+	if ( airSky.x > 0. ) { // After dark some rooms are lit, where the photo shows dark glass, and so are the shops at street level.
+		vec3 shot = totalEmissiveRadiance / max( emissive, vec3( .001 ) ), at = cameraPosition + ( vec4( - vViewPosition, 0. ) * viewMatrix ).xyz, face = inverseTransformDirection( normal, viewMatrix ); totalEmissiveRadiance *= 1. - .95 * airSky.x;
+		if ( abs( face.y ) < .5 ) { float tone = dot( shot, vec3( .3, .59, .11 ) ), high = airHigh( at ); vec2 cell = vec2( dot( at.xz, normalize( vec2( - face.z, face.x ) + 1e-5 ) ) / 2.9, at.y / 3.05 ); float blur = smoothstep( .3, 1., max( fwidth( cell.x ), fwidth( cell.y ) ) );
+			vec2 in2 = abs( fract( cell ) - vec2( .5, .54 ) ), soft = fwidth( cell ) + .015; float frame = ( 1. - smoothstep( .36 - soft.x, .36 + soft.x, in2.x ) ) * ( 1. - smoothstep( .27 - soft.y, .27 + soft.y, in2.y ) );
+			vec3 room = mix( frame * airRoom( floor( cell ) + floor( face.xz * 5. + .5 ) * 17. ), vec3( .07, .055, .042 ), blur ); totalEmissiveRadiance += airSky.x * room * smoothstep( .42, .16, tone ) * ( .35 + 1.6 * tone ) * ( .7 + .5 * fract( cell.y ) ) * smoothstep( 4.4, 6., high );
+			totalEmissiveRadiance += airSky.x * shot * vec3( 1., .93, .8 ) * mix( .1, .75, smoothstep( .12, .4, 1. - min( shot.r, min( shot.g, shot.b ) ) / max( .02, max( shot.r, max( shot.g, shot.b ) ) ) ) ) * smoothstep( 5.2, 4.2, high ) * smoothstep( -2., -.5, high ); } }`); }; return m; };
 /** Blocks closer than this are loaded. */
 const FAR = 380;
 const NONE = new Uint8Array(0);

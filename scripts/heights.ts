@@ -52,7 +52,7 @@ export interface Problem {
   /** Whether surveyed tarmac runs unbroken between two places. */ unbroken?: (ax: number, az: number, bx: number, bz: number) => boolean;
   V: Vert[]; pos: [number, number][]; lines: number[][]; roads: { st: number; lv: number; lay: number; w: number }[]; spots: Spot[];
   /** Upper and lower road at every crossing that needs headroom. */
-  over: { u: At; l: At }[]; clear: number; grade: number; hold?: boolean; name?: (e: number) => string; log: (s: string) => void;
+  over: { u: At; l: At }[]; clear: number; grade: number; hold?: boolean; /** Heights of the level faces in the 3D models at a point. */ deck?: (x: number, z: number) => number[]; name?: (e: number) => string; log: (s: string) => void;
 }
 /** Chosen by holding back every fifth surveyed height and comparing: a stiff curve that trusts the coarse terrain grid very little. */
 const STIFF = 15000;
@@ -88,10 +88,13 @@ export function solve(P: Problem): void {
     for (let it = 0; it < its && rz > 1e-9; it++) { A.fill(0); for (const q of rows) { let e = 0; for (let k = 0; k < q.i.length; k++) e += q.c[k] * p[q.i[k]]; e *= q.w; for (let k = 0; k < q.i.length; k++) A[q.i[k]] += q.c[k] * e; } let pa = 0; for (let i = 0; i < n; i++) pa += p[i] * A[i]; const a = rz / pa; let z = 0; for (let i = 0; i < n; i++) { h[i] += a * p[i]; r[i] -= a * A[i]; z += r[i] * r[i] / J[i]; } const b = z / rz; rz = z; for (let i = 0; i < n; i++) p[i] = r[i] / J[i] + b * p[i]; } };
   const OUT = 24, floor = use.filter(p => !p.s.up && p.c.every(q => roads[q.e].st === 1)); let kept = 0, dropped = 0;
   const sOf = new Int8Array(n); lines.forEach((l, e) => l.forEach(v => { sOf[v] = Math.max(sOf[v], roads[e].st === 1 ? 1 : 0); }));
+  const decks: [number, number[]][] = []; if (P.deck) { const up = new Uint8Array(n).fill(1); lines.forEach((l, e) => l.forEach(v => { if (roads[e].st !== 1) up[v] = 0; })); for (let v = 0; v < n; v++) if (up[v] && adj[v].length) { const l = P.deck(pos[v][0], pos[v][1]); if (l.length) decks.push([v, l]); } log(`points on flyovers with a level from the 3D models ${decks.length}`); }
   for (let o = 0; o < OUT; o++) {
     const rows = fixed.slice(), scale = o < 6 ? 6 : o < 12 ? 3 : 1.5; kept = dropped = 0;
     V.forEach((v, i) => { if (v.w) rows.push({ i: [i], c: [1], b: v.d, w: v.w * (sOf[i] ? .003 : .01) * soft(h[i] - v.d, scale) }); });
     for (const p of use) { const q = pick(p, o < 5); if (!q) continue; const r = p.s.h - val(q.at), w = p.s.up && roads[q.e].st === 0 ? (o < 5 ? 0 : soft(r, .8)) : o < 3 ? 1 : soft(r, scale); if (w < .2) dropped++; else kept++; rows.push(row(q.at, p.s.h, 25 * w * w)); }
+    // The 3D models show the deck between surveyed points. Where several lie one above the other, the one nearest to the road so far counts. They lie about 15 cm low.
+    if (o > 4) for (const [v, l] of decks) { let r = 9; for (const y of l) if (Math.abs(y + .15 - h[v]) < Math.abs(r)) r = y + .15 - h[v]; if (Math.abs(r) < 4) rows.push({ i: [v], c: [1], b: h[v] + r, w: .8 * soft(r, scale) }); }
     for (const p of floor) for (const q of p.c) if (val(q.at) < p.s.h - .2) rows.push(row(q.at, p.s.h, 3));
     V.forEach((v, i) => { if (v.top !== undefined && h[i] > v.top - .05) rows.push({ i: [i], c: [1], b: v.top - .1, w: 1.5 }); });
     for (const t of ties) { const f = o < 4 ? .05 : t.one ? 1 : soft(val(t.u) - val(t.l), o < 10 ? 1.2 : .6); rows.push(diff(t.u, t.l, 0, t.w * f * f)); }

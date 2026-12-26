@@ -1,4 +1,4 @@
-import { glazed } from './light'; import { outlines, type Print } from './prints'; import { SIZE, Solids } from '../m3-car/solid'; import type { Broken } from '../m3-car/wreck'; import type { Heights } from '../m1-data/height'; import * as THREE from 'three';
+import './hour'; import { glazed } from './light'; import { outlines, type Print } from './prints'; import { SIZE, Solids } from '../m3-car/solid'; import type { Broken } from '../m3-car/wreck'; import type { Heights } from '../m1-data/height'; import * as THREE from 'three';
 import { TILE } from '../config/areas';
 import { estate, tenement, asphalt, concrete, fronds, palms, foliage, crown, trunks, glass, homes, lamps, leaves, lining, offices, paving, railing, shops, soil } from './textures';
 import type { RoadMap } from '../m1-data/graph';
@@ -63,7 +63,11 @@ export class City {
   dim(on: boolean, x: number, y: number, z: number, dt: number) {
     this.pit.visible = y < .2; this.pit.position.set(x, 0, z);
     if (!this.lamps.length) this.group.parent?.children.forEach(l => { if (l instanceof THREE.HemisphereLight || l instanceof THREE.DirectionalLight) this.lamps.push({ l, v: l.intensity }); }); const g = this.groundAt(x, z), want = on && this.has(x, z) && (g === null || g > y + 1.5) ? 1 : 0; this.cave += (want - this.cave) * Math.min(1, dt * 2.2); if (Math.abs(want - this.cave) < .004) this.cave = want;
-    for (const { l, v } of this.lamps) l.intensity = v * (1 - this.cave * (l instanceof THREE.DirectionalLight ? .92 : .22)); return this.cave; }
+    for (const { l, v } of this.lamps) { const sun = l instanceof THREE.DirectionalLight; l.intensity = v * (this.day[+sun] * (1 - this.cave) + (sun ? .08 : .78) * this.cave); } return this.cave; }
+  /** Share of full daylight from the sky and from the sun. Tunnels keep their own light at any hour. */
+  private day = [1, 1]; light(sky: number, sun: number) { this.day = [sky, sun]; }
+  /** Street lamps still standing around a point: foot, then the middle of the lit head. */
+  *posts(x: number, z: number, r: number): Generator<[number, number, number, number, number, number]> { for (const s of this.squares.values()) { if (Math.abs(s.cx - x) > r + TILE / 2 || Math.abs(s.cz - z) > r + TILE / 2) continue; for (const t of s.things ?? []) if (t.kind === 5 && !t.gone && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r) { const w = t.r.length - 3, P = s.shape?.[t.r[w]]?.geometry.attributes.position.array as Float32Array | undefined, q = t.r[w + 2]; if (!P?.length) continue; let hx = 0, hy = 0, hz = 0; for (let k = q - 4; k < q; k++) { hx += P[k * 3] / 4; hy += P[k * 3 + 1] / 4; hz += P[k * 3 + 2] / 4; } yield [t.x, t.y, t.z, hx, hy, hz]; } } }
   private pit!: THREE.Mesh;
   /** Plain shapes give way to photo buildings block by block. */
   private plains(s: Square) { s.plain.forEach((g, q) => { g.visible = this.bldOn && !this.real.loaded.has(`${Math.round((s.cx - TILE / 2) / BLOCK) + (q & 1)}_${Math.round((s.cz - TILE / 2) / BLOCK) + (q >> 1)}`); }); }
@@ -82,7 +86,7 @@ export class City {
   private geo(r: Raw, uv = false, keep = false) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.n, 3, true)); g.setAttribute('color', new THREE.BufferAttribute(r.c, 3, true)); if (uv) g.setAttribute('uv', new THREE.BufferAttribute(r.u, 2)); g.setIndex(new THREE.BufferAttribute(r.p.length / 3 < 65536 ? new Uint16Array(r.i) : r.i, 1)); g.computeBoundingSphere(); if (!keep) slim(g); return g; }
   private leaf = crown(); private leafFar = foliage(true); private trunk = trunks();
   private bush = foliage().translate(0, -3.5, 0); private palm = palms(); private frond = new THREE.MeshLambertMaterial({ map: fronds(), alphaTest: .4, side: THREE.DoubleSide });
-  private wood = [new THREE.MeshLambertMaterial({ map: leaves(true), alphaTest: .4, side: THREE.DoubleSide, onBeforeCompile: (s: { fragmentShader: string }) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = .*;/, 'float faceDirection = 1.;')).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3( .1, .11, .05 );\n#include <opaque_fragment>'); } } as THREE.MeshLambertMaterialParameters), new THREE.MeshLambertMaterial({ color: 0x82796c })];
+  private wood = [new THREE.MeshLambertMaterial({ map: leaves(true), alphaTest: .4, side: THREE.DoubleSide, onBeforeCompile: (s: { fragmentShader: string }) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = .*;/, 'float faceDirection = 1.;')).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3( .1, .11, .05 ) * ( 1. - .95 * airSky.x );\n#include <opaque_fragment>'); } } as THREE.MeshLambertMaterialParameters), new THREE.MeshLambertMaterial({ color: 0x82796c })];
   /** Goes up by one whenever a square arrives, so the shadows can be redrawn. */
   private sx = 1e9; private sz = 1e9; version = 0; onBays: ((b: Float32Array[], foot: Float32Array[]) => void) | null = null;
   /** Whether the ground here has been drawn yet. */

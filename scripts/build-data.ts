@@ -1,5 +1,5 @@
 /** Turns data/raw into the files the browser loads. Run: npm run data:build */
-import { unbroken } from './tarmac'; import { readBlocks, readShore, readSlopes, readSpots, readWater, solve } from './heights';
+import { unbroken } from './tarmac'; import { deckModels } from './deck-models'; import { readBlocks, readShore, readSlopes, readSpots, readWater, solve } from './heights';
 import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
@@ -231,7 +231,7 @@ const hard = crosses.filter(c => !nearShared(c)), CLEAR = +(process.env.CLEAR ??
 const vpos: P2[] = []; ev.forEach(L => L.forEach(q => { vpos[q.v] = q.p; })); nodes.forEach((p, i) => { vpos[i] ??= p; });
 // Tunnels keep their roof, 5.4 m above the road, under the ground. Near each mouth the slope limit wins and the road comes up in an open cutting.
 { const deep = new Set<number>(), open = new Set<number>(); edges.forEach((e, k) => { for (const q of ev[k]) (e.st === 2 ? deep : open).add(q.v); }); for (const v of deep) if (!open.has(v)) V[v].top = samp(dtm, ...vpos[v]) - 6.6; }
-solve({ V, pos: vpos, lines: ev.map(L => L.map(q => q.v)), roads: edges, spots: spotAll, over: hard, clear: CLEAR, grade: GRADE, hold: !!process.env.HOLD, unbroken, name: e => `${edges[e].id} ${names[edges[e].n]?.[0] ?? '-'}${edges[e].ss ? ' osm' : ''}`, log });
+solve({ V, pos: vpos, lines: ev.map(L => L.map(q => q.v)), roads: edges, spots: spotAll, over: hard, deck: process.env.NODECK ? undefined : deckModels().at, clear: CLEAR, grade: GRADE, hold: !!process.env.HOLD, unbroken, name: e => `${edges[e].id} ${names[edges[e].n]?.[0] ?? '-'}${edges[e].ss ? ' osm' : ''}`, log });
 if (process.env.HOLD) process.exit(0);
 log(`crossings ${crosses.length} (${stacked} from decks one above the other), away from a shared junction ${hard.length}`);
 edges.forEach((e, k) => { const full = ev[k].map(q => [q.p[0], q.p[1], V[q.v].h]); e.pts = full as any; const r = rdp(full, .2, .03); let px = 0, pz = 0, py = 0; e.p = []; for (const q of r) { const X = Math.round(q[0] * 10), Z = Math.round(q[1] * 10), Y = Math.round(q[2] * 100); e.p.push(X - px, Z - pz, Y - py); px = X; pz = Z; py = Y; } });
