@@ -177,3 +177,5 @@
 175. **Underpass and slip-road models left out.** 19 of the government's 254 footbridge and road models fill the lanes of a road on the ground or in a tunnel. They are the decks and lids of underpasses, which the game draws itself, and one lay across Connaught Road Central. A model is now left out when more than 12% of it lies in the lanes.
 176. **Cuttings that lead into underpasses** have concrete sides and a concrete edge at the foot of the wall. The data leaves this ground unmarked, and it used to be drawn as grass. A guess, applied only within 45 m of a tunnel road and where the ground rises more than 2 m.
 177. **Photo buildings in Kowloon:** Tsim Sha Tsui, Jordan, Yau Ma Tei, Mong Kok and part of Hung Hom, seven map sheets. All photo buildings together now take 353 MB, and all game data 568 MB of the 1 GB the site may use.
+178. **Ground behind retaining walls** stops where a surveyed street begins. It used to run on over the carriageway, as on Salisbury Road.
+179. **Hankow Road's street trees** are missing. Street View shows them, but the government tree data has none there, so none are drawn.
