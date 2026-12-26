@@ -174,3 +174,4 @@
 172. **Drain grates** stand in the gutter about every 26 m of kerb. Their places are a guess: no survey of them was found. Yellow lines run over them, as in street photos.
 173. **Walls without a photo.** Parts of the photo buildings are one even grey in the source, because nothing was recorded there. They now show concrete panels in that same grey. The panel pattern is made up; the shape and the colour are the source's.
 174. **Signs that share a pole** are stacked, one above the other, when they face different ways. Their plates used to cut through each other. The survey gives no heights, so the order up the pole is a guess.
+175. **Underpass and slip-road models left out.** 19 of the government's 254 footbridge and road models fill the lanes of a road on the ground or in a tunnel. They are the decks and lids of underpasses, which the game draws itself, and one lay across Connaught Road Central. A model is now left out when more than 12% of it lies in the lanes.

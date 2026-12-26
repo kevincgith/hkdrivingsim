@@ -54,7 +54,14 @@ function carriesRoad(m: number[], prims: { p: number[]; i: number[] }[]) {
   let all = 0, road = 0; for (const q of prims) { const at = (k: number) => { const [x, y, z] = [q.p[k * 3], q.p[k * 3 + 1], q.p[k * 3 + 2]]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - ORIGIN.e, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14] + ORIGIN.n]; };
     for (let i = 0; i < q.i.length; i += 3) { const [a, b, c] = [at(q.i[i]), at(q.i[i + 1]), at(q.i[i + 2])], A = ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2; if (A <= 0) continue; all += A; const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3; if (map.near(x, z, 14).some(h => { const e = map.edges[h.e]; return e.st === 1 && h.d < e.w / 2 + 1 && Math.abs(map.pose(h.e * 2, h.s).y - y) < 3; })) road += A; } }
   /* road tunnels are in the same set, and are drawn by the game as well */ if (prims.some(q => q.p.some((_, i) => i % 3 === 0 && m[1] * q.p[i] + m[5] * q.p[i + 1] + m[9] * q.p[i + 2] + m[13] < -8))) return true;
-  return all > 0 && road / all > .1;
+  return (all > 0 && road / all > .1) || inLanes(m, prims) > .12;
+}
+/** Which share of a model, seen from above, lies in the lanes of a road on the ground or in a tunnel, from just under the tarmac to 3.6 m over it. A footbridge keeps clear of that space; the deck or lid of an underpass fills it. */
+function inLanes(m: number[], prims: { p: number[]; i: number[] }[]) {
+  let all = 0, road = 0; for (const q of prims) { const at = (k: number) => { const [x, y, z] = [q.p[k * 3], q.p[k * 3 + 1], q.p[k * 3 + 2]]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - ORIGIN.e, m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14] + ORIGIN.n]; };
+    for (let i = 0; i < q.i.length; i += 3) { const [a, b, c] = [at(q.i[i]), at(q.i[i + 1]), at(q.i[i + 2])], A = Math.abs((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2; if (A < .01) continue; all += A; const n = Math.min(60, Math.ceil(A / 3));
+      for (let k = 0; k < n; k++) { let u = (k * .618034) % 1, v = (k * .754878) % 1; if (u + v > 1) { u = 1 - u; v = 1 - v; } const [x, y, z] = [0, 1, 2].map(j => a[j] + (b[j] - a[j]) * u + (c[j] - a[j]) * v); if (map.near(x, z, 14).some(h => map.edges[h.e].st !== 1 && map.out(h) < -.4 && h.y > y - 3.6 && h.y < y + 1.2)) road += A / n; } } }
+  return all ? road / all : 0;
 }
 /** Parts of a footbridge that reach down to a ground-level road: pillars and stair ends, about one point for each metre. */
 const pillars = new Map<string, number[]>();
