@@ -76,8 +76,8 @@ export class Weather {
   }
   /** Once a frame: the car (with its height, heading and slope), whether its lamps shine, how far inside a tunnel it is, and the other vehicles' lamps as x, y, z, red, green, blue, size. */
   update(dt: number, car: { x: number; y: number; z: number; fx: number; fz: number; pitch: number }, cave: number, others: number[]) {
-    this.clock += dt; this.time.value = this.clock % 3600; this.wet += ((this.rain ? 1 : 0) - this.wet) * Math.min(1, dt * 3 + (this.wet < .01 ? 1 : 0)); if (!this.rain && this.wet < .02) this.wet = 0; air.airSky.value[1] = this.wet * (1 - cave); air.airSky.value[2] = cave; this.drops.visible = this.rain && cave < .5; if (!air.airSky.value[0]) { air.airCar.value[3] = 0; return; }
-    this.paint(car.x, car.y, car.z); air.airCar.value.set([car.x + car.fx * 1.7, car.y + .65, car.z + car.fz * 1.7, 1]); air.airWay.value.set([car.fx, car.fz, Math.tan(car.pitch), 0]);
+    this.clock += dt; this.time.value = this.clock % 3600; this.wet += ((this.rain ? 1 : 0) - this.wet) * Math.min(1, dt * 3 + (this.wet < .01 ? 1 : 0)); if (!this.rain && this.wet < .02) this.wet = 0; air.airSky.value[1] = this.wet * (1 - cave); air.airSky.value[2] = cave; this.drops.visible = this.rain && cave < .5; this.paint(car.x, car.y, car.z); /* by day as well: shopfronts need the height of the street */ if (!air.airSky.value[0]) { air.airCar.value[3] = 0; return; }
+    air.airCar.value.set([car.x + car.fx * 1.7, car.y + .65, car.z + car.fz * 1.7, 1]); air.airWay.value.set([car.fx, car.fz, Math.tan(car.pitch), 0]);
     const G = this.glow.geometry, P = G.attributes.position as THREE.BufferAttribute, T = G.attributes.tint as THREE.BufferAttribute; let n = 0; for (const l of [others, this.heads]) for (let i = 0; i < l.length && n < 1500; i += 7, n++) { P.setXYZ(n, l[i], l[i + 1], l[i + 2]); T.setXYZW(n, l[i + 3], l[i + 4], l[i + 5], l[i + 6]); } G.setDrawRange(0, n); P.needsUpdate = T.needsUpdate = true;
   }
 }
