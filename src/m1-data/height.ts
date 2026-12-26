@@ -29,7 +29,8 @@ export class Heights {
   /** `like` is a height already known to be close, such as the car's; it picks the deck where several are stacked. */
   at(x: number, z: number, like = NaN): number {
     if (this.split(x, z)) { let best = 1e9, ref = NaN; for (const h of this.map.near(x, z, 16)) { const e = this.map.edges[h.e]; if (e.st !== this.level) continue; const c = Math.max(0, this.map.out(h)) + h.d * .12 + (isNaN(like) ? 0 : Math.abs(h.y - like) * 4) + (this.level === 0 && this.past(h, x, z) ? 6 : 0); if (c < best) { best = c; ref = h.y; } } if (!isNaN(ref)) return this.mix(x, z, ref); }
-    const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j; let y = 0, w = 0;
-    for (const [a, b, k] of [[i, j, (1 - u) * (1 - v)], [i + 1, j, u * (1 - v)], [i, j + 1, (1 - u) * v], [i + 1, j + 1, u * v]] as const) { if (k < 1e-6) continue; const h = this.raw(a, b); if (!isNaN(h)) { y += h * k; w += k; } } return w ? y / w : NaN;
+    const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j; let y = 0, w = 0, lo = 1e9, hi = -1e9;
+    for (const [a, b, k] of [[i, j, (1 - u) * (1 - v)], [i + 1, j, u * (1 - v)], [i, j + 1, (1 - u) * v], [i + 1, j + 1, u * v]] as const) { if (k < 1e-6) continue; const h = this.raw(a, b); if (!isNaN(h)) { y += h * k; w += k; lo = Math.min(lo, h); hi = Math.max(hi, h); } }
+    /* no road climbs this fast: two legs of a hairpin lie on either side of this cell, and blending them would tilt the lane */ if (hi - lo > 1.6) return this.mix(x, z); return w ? y / w : NaN;
   }
 }
