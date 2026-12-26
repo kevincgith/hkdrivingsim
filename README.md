@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 ## Adding a district
 
 1. In `src/config/areas.ts`, add an entry with an outline and `enabled: true`.
-2. Run `npm run data:build`, then `npm run basemap:fetch` (it reads the sheet list from the roads just built), then `npm run data:build` again, `npm run streets:build`, `npm run lanes:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
+2. Run `npm run data:build`, then `npm run basemap:fetch` (it reads the sheet list from the roads just built), then `npm run data:build` again, `npm run streets:build`, `npm run lanecount:build && npm run lanes:build` and `node src/m4-guide/make-land.mjs`. The road, height and building downloads already cover all of Hong Kong; street maps come from `npm run basemap:fetch`.
 3. Run `npm test` and `npm run test:drive`.
 
 ## Layout
@@ -69,7 +69,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 
 - `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed. Then run `npm run lanes:build`, which measures where the kerbs lie so that traffic keeps to the tarmac.
 - `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` and `npm run buildings:open` make photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`. Add `--bridges` to fetch the footbridges of a sheet.
-- Sheets in use: 11-NW-19B, 19D, 24B, 24D, 25A, 25C, 11-SE-1D, 6A, 7B, 8A, 8C, 8D, 13B, 11-SW-4B, 4D, 5A, 5B, 5C, 6D, 7A, 7B, 8A, 8B, 8D, 9C, 9D, 10C, 10D, 13C, 14A, 14B, 15A, 15B, 11D, 20B, 23D, 24D, 25C, 11-SE-2C, 11A, 19A, 15-NW-4A, 11-SW-7D, 8C, 13B, 15D, 24C, 11-SE-6B, 6C, 7A, 7D and 19B. In the new towns: 11-NE-23B, 11-NE-18D, 7-SW-15D, 7-SW-16A, 7-SE-11C and 6-SE-20B.
+- Sheets in use: 11-NW-19B, 19D, 24B, 24D, 25A, 25C, 11-SE-1D, 6A, 7B, 8A, 8C, 8D, 13B, 11-SW-4B, 4D, 5A, 5B, 5C, 6D, 7A, 7B, 8A, 8B, 8D, 9C, 9D, 10C, 10D, 13C, 14A, 14B, 15A, 15B, 11D, 20B, 23D, 24D, 25C, 11-SE-2C, 11A, 19A, 15-NW-4A, 11-SW-7D, 8C, 13B, 15D, 24C, 11-SE-6B, 6C, 7A, 7D, 19B, 11-SW-17C, 7C, 23C, 15C, 11-SE-1C, 4A, 4C, 11C and 20A. In the new towns: 11-NE-23B, 11-NE-18D, 7-SW-15D, 7-SW-16A, 7-SE-11C and 6-SE-20B.
 - After new sheets, run `npm run buildings:float` before `buildings:build`: it lists building models that hang in the air. `buildings:build` also writes `data/raw/roofs.json`, the noise covers over flyovers. The street lamps and sign gantries read it, so rebuild `streets:build` and `boards:build` when it changes.
 - `npm run trees:fetch` gets the Highways Department's tree records (about 1.3 MB). Run it before `npm run streets:build`.
 - `npm run layers:fetch` gets crash barriers, park and slope trees, sign gantries, street name plates, taxi stands and meters from the government's open map service.

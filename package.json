@@ -41,6 +41,7 @@
     "places:build": "tsx scripts/build-places.ts",
     "taxis:build": "tsx scripts/build-taxis.ts",
     "streets:build": "tsx scripts/build-streets.ts",
+    "lanecount:build": "tsx scripts/build-lanecount.ts",
     "lanes:build": "tsx scripts/build-lanes.ts",
     "signs:build": "tsx scripts/build-signs.ts",
     "letters:build": "tsx scripts/letters.ts",
