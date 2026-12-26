@@ -7,6 +7,7 @@ import pc from 'polygon-clipping';
 import { toGeoJSON, type Feature } from './gis';
 import { AREAS, limits, ORIGIN, TILE, TERRAIN_STEP as S } from '../src/config/areas';
 import { inRing, toLocal } from '../src/config/geo';
+import { writeGround } from './ground';
 import type { RawEdge, RawNsr, RawTurn, RoadFile } from '../src/m1-data/types';
 
 type P2 = [number, number];
@@ -316,7 +317,7 @@ for (let tz = T0[1]; tz < T1[1]; tz++) for (let tx = T0[0]; tx < T1[0]; tx++) {
   const bs = tb.get(k) ?? []; if (!land && !bs.length && !bridged.has(k)) continue;
   const o: number[] = []; for (const b of bs) { const rs = b.r.map(r => { const q = rdp(r.map(p => [p[0], p[1]]), .25, 0) as P2[]; if (q.length > 1 && Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) < .05) q.pop(); return q; }).filter(r => r.length > 2); if (!rs.length) continue; const [lo, hi, wet] = baseOf(b); const L = b.base !== undefined ? Math.min(lo, b.base) : lo, bot = b.m > 0 ? (b.base !== undefined ? b.base - .3 : lo + b.m) : wet ? Math.min(L - 1.5, -3) : L - 1.5, top = b.roof !== undefined ? Math.max(b.roof, bot + 1) : Math.max(lo + b.h, hi + 2.5, bot + 1); o.push(Math.round(bot * 10), Math.round(top * 10), b.c | (b.est ? 8 : 0) | (b.m > 0 ? 16 : 0) | (b.pod ? 32 : 0) | (pylon(b, bot, top) ? 64 : 0), rs.length); for (const r of rs) { o.push(r.length); for (const p of r) o.push(Math.round((p[0] - tx * TILE) * 10), Math.round((p[1] - tz * TILE) * 10)); } }
   const bi = new Int16Array(o.map(v => Math.max(-32767, Math.min(32767, v)))), head = new Int32Array([N, bi.length]);
-  const buf = Buffer.concat([Buffer.from(head.buffer), Buffer.from(hs.buffer), Buffer.from(bi.buffer), Buffer.from(cv.buffer)]), z = gzipSync(buf, { level: 9 }); fs.writeFileSync(`${OUT}/t/${k}.bin`, z); bytes += z.length; tiles.push(k);
+  const buf = Buffer.concat([Buffer.from(head.buffer), Buffer.from(hs.buffer), Buffer.from(bi.buffer), Buffer.from(cv.buffer)]); bytes += writeGround(`${OUT}/t/${k}.bin`, buf); tiles.push(k);
 }
 const rfile: RoadFile = { meta: { built: new Date().toISOString().slice(0, 10), roadData: fs.readFileSync('data/raw/rdnet-updated.csv', 'utf8').match(/\d{4}-\d\d-\d\d/)?.[0] ?? '', osm: fs.statSync(pbf).mtime.toISOString().slice(0, 10), area: areas.map(a => a.id), origin: [ORIGIN.e, ORIGIN.n] }, names, places, nodes: nodes.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]), edges: edges.map(({ pts, h, stc, L, lay, ...e }) => e), turns, nsr, tiles };
 const js = JSON.stringify(rfile); fs.writeFileSync(`${OUT}/roads.bin`, gzipSync(js, { level: 9 }));

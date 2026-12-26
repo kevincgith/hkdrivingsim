@@ -3,7 +3,7 @@
  * Every photo is cut into its separate wall pieces. Walls near a road keep the most detail up to first-floor height, upper walls less, roofs least.
  * Usage: npm run buildings:build [-- square ...]
  */
-import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import sharp from 'sharp'; import { execFile } from 'node:child_process'; import { nodeRoads } from './roads-node'; import { ORIGIN, TILE } from '../src/config/areas'; // @ts-ignore no types are published for this file
+import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import sharp from 'sharp'; import { execFile } from 'node:child_process'; import { nodeRoads } from './roads-node'; import { pack } from '../src/m2-city/pack'; import { ORIGIN, TILE } from '../src/config/areas'; // @ts-ignore no types are published for this file
 import { MeshoptSimplifier as MS_ } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 const SRC = 'data/raw/b3dfull', INFRA = 'data/raw/b3dinfra', OUT = 'public/data/b', BLOCK = TILE / 2, SHEET = 2048, PAD = 2, UNIT = .02;
 interface Part { p: number[]; n: number[]; u: number[]; i: number[]; img: string; box: number[]; w: number; h: number; col: number[] | null; /** Length and height in metres of a wall that has no photo. */ face?: [number, number] }
@@ -144,13 +144,13 @@ for (const [key, all] of squares) {
       while (q.w > 12 && q.h > 12) { const W = q.w >> 1, H = q.h >> 1, s = await fit(d, q.w, q.h, W, H), back = await fit(s, W, H, q.w, q.h); let e = 0; for (let i = 0; i < d.length; i++) e += (d[i] - back[i]) ** 2; if (Math.sqrt(e / d.length) > 3.4) break; d = s; q.w = W; q.h = H; } pic.set(q, d); }));
   }
   parts.sort((a, b) => b.h - a.h || b.w - a.w); for (const q of parts) { const [s, x, y] = slot(q.w + PAD * 2, q.h + PAD * 2), d = pic.get(q)!, S = sheets[s].px; sheets[s].parts.push(q); sheets[s].at.push([x + PAD, y + PAD, q.w, q.h]); for (let j = 0; j < q.h + PAD * 2; j++) { const v = Math.max(0, Math.min(q.h - 1, j - PAD)); for (let i = 0; i < q.w + PAD * 2; i++) { const u = Math.max(0, Math.min(q.w - 1, i - PAD)), o = ((y + j) * SHEET + x + i) * 3, f = (v * q.w + u) * 3; S[o] = d[f]; S[o + 1] = d[f + 1]; S[o + 2] = d[f + 2]; } } }
-  const head: number[] = [sheets.length], body: Buffer[] = [];
+  const shapes: Parameters<typeof pack>[0] = [];
   for (const [k, S] of sheets.entries()) {
     const f = `${OUT}/${key}_${k}.webp`; const used = Math.max(...S.rows.map(r => r.y + r.h)), TALL = Math.max(256, 2 ** Math.ceil(Math.log2(used))); await sharp(S.px.subarray(0, SHEET * TALL * 3), { raw: { width: SHEET, height: TALL, channels: 3 } }).webp({ quality: 74, effort: 4 }).toFile(f);
     const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = []; S.parts.forEach((q, a) => { const o = P.length / 4, [x, y, w, hh] = S.at[a], [l, t, r, b] = q.box; for (let i = 0; i < q.p.length / 3; i++) { P.push(Math.round((q.p[i * 3] - tx * BLOCK) / UNIT), Math.round(q.p[i * 3 + 1] / UNIT), Math.round((q.p[i * 3 + 2] - tz * BLOCK) / UNIT), 0); N.push(...[0, 1, 2].map(j => Math.round(Math.max(-1, Math.min(1, q.n[i * 3 + j])) * 127)), 0); const real = q.img || q.face, u = real ? (q.u[i * 2] - l) / (r - l) : .5, v = real ? (q.u[i * 2 + 1] - t) / (b - t) : .5; U.push(Math.round((x + Math.max(0, Math.min(1, u)) * w) / SHEET * 65535), Math.round((y + Math.max(0, Math.min(1, v)) * hh) / TALL * 65535)); } for (const i of q.i) I.push(o + i); });
     if (P.some(v => v < -32768 || v > 32767)) throw new Error(`${key}: a building is too far from its square`);
-    head.push(P.length / 4, I.length); body.push(Buffer.from(new Int16Array(P).buffer), Buffer.from(new Uint16Array(U).buffer), Buffer.from(new Uint32Array(I).buffer));
+    shapes.push({ P, T: U, I });
   }
-  const z = gzipSync(Buffer.concat([Buffer.from(new Int32Array(head).buffer), ...body]), { level: 9 }); fs.writeFileSync(`${OUT}/${key}.bin`, z); tiles[key] = sheets.length;
+  const z = gzipSync(pack(shapes), { level: 9 }); fs.writeFileSync(`${OUT}/${key}.bin`, z); tiles[key] = sheets.length;
 }
 console.log(`TRIANGLES ${before} ${after}`); console.log(`SHEETS ${Object.values(tiles)[0]}`);

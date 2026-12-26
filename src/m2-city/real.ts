@@ -1,4 +1,5 @@
 /** Lands Department buildings with photo textures, streamed one 250 m block at a time. Where none are loaded, the plain shapes stay. */
+import { unpack } from './pack';
 import * as THREE from 'three'; import { TILE } from '../config/areas'; import { get } from './store';
 /** Side of a block of photo buildings. */
 export const BLOCK = TILE / 2;
@@ -49,7 +50,7 @@ export class Real {
     this.wait.add(k); this.load(k).catch(e => { this.failed.add(k); console.error(`Buildings ${k}: ${e}`); }).finally(() => { this.wait.delete(k); this.update(this.x, this.z); }); if (this.wait.size < 2) this.update(x, z);
   }
   private async load(k: string) {
-    const n = this.index!.tiles[k], ok = (r: Response) => { if (!r.ok) throw new Error(String(r.status)); return r; }, [b, ...pics] = await Promise.all([get(`${this.base}b/${k}.bin`).then(r => new Response(ok(r).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), ...Array.from({ length: n }, (_, i) => this.picture(`${this.base}b/${k}_${i}.webp`, n > 3))]) as [ArrayBuffer, ...THREE.Texture[]];
+    const n = this.index!.tiles[k], ok = (r: Response) => { if (!r.ok) throw new Error(String(r.status)); return r; }, [b, ...pics] = await Promise.all([get(`${this.base}b/${k}.bin`).then(r => new Response(ok(r).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(unpack), ...Array.from({ length: n }, (_, i) => this.picture(`${this.base}b/${k}_${i}.webp`, n > 3))]) as [ArrayBuffer, ...THREE.Texture[]];
     const head = new Int32Array(b, 0, 1 + n * 2), g = new THREE.Group(), [tx, tz] = k.split('_').map(Number); let o = head.byteLength;
     for (let i = 0; i < n; i++) {
       const nv = head[1 + i * 2], ni = head[2 + i * 2], t = this.dress(pics[i]);
