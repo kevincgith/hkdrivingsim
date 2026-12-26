@@ -1,0 +1,1 @@
+import { nodeRoads } from './roads-node'; const m: any = nodeRoads(true); for (const [x, z] of [[1545, -95], [1552, -110], [1560, -125], [1535, -80]]) { console.log('@', x, z); for (const h of m.near(x, z, 18).slice(0, 7)) { const e = m.edges[h.e]; console.log('  ', h.e, m.name(h.e).en, 'st', e.st, 'w', e.w.toFixed(1), 'out', m.out(h).toFixed(1), 'y', h.y.toFixed(2)); } }
