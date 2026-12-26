@@ -179,3 +179,4 @@
 177. **Photo buildings in Kowloon:** Tsim Sha Tsui, Jordan, Yau Ma Tei, Mong Kok and part of Hung Hom, seven map sheets. All photo buildings together now take 353 MB, and all game data 568 MB of the 1 GB the site may use.
 178. **Ground behind retaining walls** stops where a surveyed street begins. It used to run on over the carriageway, as on Salisbury Road.
 179. **Hankow Road's street trees** are missing. Street View shows them, but the government tree data has none there, so none are drawn.
+180. **More photo buildings:** Hung Hom, the Tsim Sha Tsui waterfront, Shau Kei Wan and Chai Wan, nine more sheets. Photo buildings now take 420 MB and all game data 635 MB of the 1 GB the site may use.
