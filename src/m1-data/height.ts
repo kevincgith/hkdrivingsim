@@ -21,10 +21,10 @@ export class Heights {
     let a = 1e9, b = -1e9; for (const h of this.map.near(i * 10 + 5, j * 10 + 5, 24)) if (this.map.edges[h.e].st === this.level) { a = Math.min(a, h.y); b = Math.max(b, h.y); }
     const v = b - a > APART; if (this.two.size > this.keep) this.two.clear(); this.two.set(k, v); return v;
   }
-  /** Whether a point lies past the end of a road that runs on into a tunnel there. Where a street runs right over that spot, the road below has no say in its height. */
+  /** Whether a point lies past the end of a road that runs on into a tunnel or onto a bridge there. Where another street runs right over that tunnel, or right under that bridge, the road that ends has no say in its height. */
   private past(h: { e: number; s: number; x: number; y: number; z: number }, x: number, z: number): boolean {
-    const e = this.map.edges[h.e], a = h.s < .05, b = h.s > e.len - .05; if (!a && !b) return false; if (!this.map.at[a ? e.a : e.b].some(o => this.map.edges[o].st === 2)) return false;
-    const f = this.map.pose(h.e * 2, h.s); return ((x - h.x) * f.fx + (z - h.z) * f.fz) * (a ? -1 : 1) > .2 && this.map.near(x, z, 12).some(q => this.map.edges[q.e].st === 0 && q.y > h.y + 3.5 && this.map.out(q) < 2.5);
+    const e = this.map.edges[h.e], a = h.s < .05, b = h.s > e.len - .05; if (!a && !b) return false; const on = this.map.at[a ? e.a : e.b].map(o => this.map.edges[o].st), dive = on.includes(2), rise = on.includes(1); if (!dive && !rise) return false;
+    const f = this.map.pose(h.e * 2, h.s); return ((x - h.x) * f.fx + (z - h.z) * f.fz) * (a ? -1 : 1) > .2 && this.map.near(x, z, 12).some(q => this.map.edges[q.e].st === 0 && ((dive && q.y > h.y + 3.5) || (rise && q.y < h.y - 3.5)) && this.map.out(q) < 2.5);
   }
   /** `like` is a height already known to be close, such as the car's; it picks the deck where several are stacked. */
   at(x: number, z: number, like = NaN): number {
