@@ -14,7 +14,12 @@ export function bc1(d: Uint8ClampedArray, w: number, h = w): Uint8Array {
     out[at] = a & 255; out[at + 1] = a >> 8; out[at + 2] = b & 255; out[at + 3] = b >> 8; if (a === b) continue; const D = hi - lo || 1; for (let y = 0; y < 4; y++) { let v = 0; for (let x = 0; x < 4; x++) { const k = (y * 4 + x) * 3, t = ((px[k] - mr) * ax + (px[k + 1] - mg) * ay + (px[k + 2] - mb) * az - lo) / D; v |= (t > .8333 ? 0 : t > .5 ? 2 : t > .1667 ? 3 : 1) << (x * 2); } out[at + 4 + y] = v; }
   } return out;
 }
-if (typeof self !== 'undefined' && 'postMessage' in self && typeof document === 'undefined') { let last: Promise<void> = Promise.resolve(); self.onmessage = (e: MessageEvent<{ id: number; url: string; half: boolean }>) => { last = last.then(() => one(e.data)); }; } // one at a time, so waiting pictures hold no connections
-async function one({ id, url, half }: { id: number; url: string; half: boolean }): Promise<void> { try {
-  const r = await get(url); if (!r.ok) throw new Error(String(r.status)); const b = await createImageBitmap(await r.blob(), half ? { colorSpaceConversion: 'none', resizeWidth: 1024, resizeQuality: 'medium' } : { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(b, 0, 0); let w = b.width, h = b.height, d = g.getImageData(0, 0, w, h).data as Uint8ClampedArray; b.close(); const mips: { data: Uint8Array; width: number; height: number }[] = [];
+if (typeof self !== 'undefined' && 'postMessage' in self && typeof document === 'undefined') {
+  // Two pictures are fetched ahead while one is being packed, so the packing never waits for the network. No more than that, so waiting pictures hold few connections and little memory.
+  let last: Promise<void> = Promise.resolve(), before: Promise<void> = last;
+  self.onmessage = (e: MessageEvent<{ id: number; url: string; half: boolean }>) => { const file = before.then(() => fetched(e.data.url)); file.catch(() => {}); before = last; last = last.then(() => one(e.data, file)); };
+}
+async function fetched(url: string): Promise<Blob> { const r = await get(url); if (!r.ok) throw new Error(String(r.status)); return r.blob(); }
+async function one({ id, half }: { id: number; half: boolean }, file: Promise<Blob>): Promise<void> { try {
+  const b = await createImageBitmap(await file, half ? { colorSpaceConversion: 'none', resizeWidth: 1024, resizeQuality: 'medium' } : { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(b, 0, 0); let w = b.width, h = b.height, d = g.getImageData(0, 0, w, h).data as Uint8ClampedArray; b.close(); const mips: { data: Uint8Array; width: number; height: number }[] = [];
   for (;;) { mips.push({ data: bc1(d, w, h), width: w, height: h }); if (w === 1 && h === 1) break; d = shrink(d, w, h); w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } (self as any).postMessage({ id, mips }, mips.map(m => m.data.buffer)); } catch (x) { (self as any).postMessage({ id, error: String(x) }); } }

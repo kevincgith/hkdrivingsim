@@ -5,5 +5,6 @@ let box: Promise<Cache | null> | null = null;
 const opened = () => (box ??= !on ? Promise.resolve(null) : caches.open(PRE + ID).then(async c => { for (const k of await caches.keys()) if (k.startsWith(PRE) && k !== PRE + ID) await caches.delete(k); return c; }).catch(() => null));
 export async function get(url: string): Promise<Response> {
   const u = ID ? `${url}?v=${ID}` : url, c = await opened(), old = await c?.match(u).catch(() => undefined); if (old) return old;
-  const r = await fetch(u); if (r.ok && c) c.put(u, r.clone()).catch(() => {}); return r; // a full disk only means no saving
+  const e = (self as { early?: Record<string, Promise<Response> | undefined> }).early, k = u.slice(u.lastIndexOf('data/')), begun = e?.[k]; if (begun) delete e[k]; // the page itself asks for the first files, before any script has loaded
+  const r = await (begun ?? fetch(u)).catch(() => fetch(u)); if (r.ok && c) c.put(u, r.clone()).catch(() => {}); return r; // a full disk only means no saving
 }

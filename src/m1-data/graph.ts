@@ -21,7 +21,7 @@ export class RoadMap {
   spans: Record<number, number[]> = {};
   /** Surveyed edges of raised roads, in the same form. */
   decks: Record<number, number[]> = {};
-  private grid = new Map<number, number[]>(); private names: RoadFile['names'];
+  private grid = new Map<number, number[]>(); private packed = new Map<number, Float64Array>(); private names: RoadFile['names'];
 
   constructor(f: RoadFile) {
     this.names = f.names; this.nodes = f.nodes; this.places = f.places; this.meta = f.meta; this.tiles = new Set(f.tiles);
@@ -100,17 +100,22 @@ export class RoadMap {
   private strip(d: Dir, s: number, from: Record<number, number[]>): [number, number] { const e = this.edges[d >> 1], H = e.w / 2, l = from[d >> 1]; if (!l) return [-H, H]; const n = l.length / 2 - 1, q = Math.max(0, Math.min(n, ((d & 1 ? e.len - s : s) / e.len) * n)), i = Math.min(n - 1, Math.floor(q)), t = q - i, a = -H + (l[i * 2] * (1 - t) + l[i * 2 + 2] * t) / 10, b = H + (l[i * 2 + 1] * (1 - t) + l[i * 2 + 3] * t) / 10; return d & 1 ? [-b, -a] : [a, b]; }
   lanePose(d: Dir, s: number): Pose { const p = this.pose(d, s), o = this.laneOffset(d, s); p.x += -p.fz * o; p.z += p.fx * o; return p; }
 
+  /** The road pieces in one cell, side by side in memory: road, piece, start x and z, run x and z, and the squared length. Made the first time a cell is asked about. */
+  private pack(c: number): Float64Array | undefined {
+    const l = this.grid.get(c); if (!l) return; const o = new Float64Array(l.length * 7);
+    l.forEach((v, n) => { const k = v % 1024, ei = (v - k) / 1024, p = this.edges[ei].pts, m = k * 3, ax = p[m - 3], az = p[m - 1], dx = p[m] - ax, dz = p[m + 2] - az; o.set([ei, k, ax, az, dx, dz, dx * dx + dz * dz], n * 7); }); this.packed.set(c, o); return o;
+  }
   /** Roads within r metres, nearest first. With y given, roads on another level are left out. */
   near(x: number, z: number, r: number, y?: number, dy = 3.2): Hit[] {
     // This runs millions of times while the map is built. Far segments are thrown out first, and candidates are kept in fixed arrays, so only the answers themselves take new memory.
     const far = r * r * (1 + 1e-9) + 1e-9, i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL); let n = 0;
     for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const cell = this.grid.get(key(i, j)); if (!cell) continue;
-      for (let c = 0; c < cell.length; c++) {
-        const v = cell[c], k = v % 1024, ei = (v - k) / 1024, p = this.edges[ei].pts, m = k * 3, ax = p[m - 3], az = p[m - 1], dx = p[m] - ax, dz = p[m + 2] - az, L = dx * dx + dz * dz;
+      const q = key(i, j), cell = this.packed.get(q) ?? this.pack(q); if (!cell) continue;
+      for (let c = 0; c < cell.length; c += 7) {
+        const ax = cell[c + 2], az = cell[c + 3], dx = cell[c + 4], dz = cell[c + 5], L = cell[c + 6];
         let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ux = x - (ax + dx * t), uz = z - (az + dz * t); if (ux * ux + uz * uz > far) continue;
-        const d = Math.hypot(ux, uz); if (d > r) continue;
-        if (y !== undefined && Math.abs(p[m - 2] + (p[m + 1] - p[m - 2]) * t - y) > dy) continue;
+        const d = Math.hypot(ux, uz); if (d > r) continue; const ei = cell[c], k = cell[c + 1];
+        if (y !== undefined) { const p = this.edges[ei].pts, m = k * 3; if (Math.abs(p[m - 2] + (p[m + 1] - p[m - 2]) * t - y) > dy) continue; }
         let o = 0; while (o < n && EDGE[o] !== ei) o++; if (o < n ? d >= DIST[o] : n === EDGE.length) continue; if (o === n) n++;
         EDGE[o] = ei; SEG[o] = k; DIST[o] = d; PART[o] = t;
       }
