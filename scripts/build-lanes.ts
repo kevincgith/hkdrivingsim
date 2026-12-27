@@ -1,6 +1,6 @@
 /** Where the tarmac really lies beside each road's recorded centre line: public/data/lanes.bin. Measured across the surveyed streets every 6 m, so that lanes keep inside
  * the kerbs. Only roads whose recorded width does not fit are listed. Run after build-streets. Usage: npm run lanes:build */
-import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import { nodeRoads } from './roads-node'; import { TILE } from '../src/config/areas'; import { tarmac } from './tarmac'; import { SPAN } from '../src/m1-data/graph';
+import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import { nodeRoads } from './roads-node'; import { TILE } from '../src/config/areas'; import { tarmac } from './tarmac'; import { SPAN } from '../src/m1-data/graph'; import { flat } from './flat';
 const map = nodeRoads();
 // Railings and crash barriers on the tarmac, 3 m at a time. Lanes stay clear of those that run along the road, as they do of kerbs. Small circles are bollards.
 type P = [number, number]; const C = 12, rail = new Map<string, [P, P][]>(), SQ = 'public/data/s';
@@ -12,7 +12,7 @@ for (const e of [...map.edges].filter(e => e.st === 0).sort((a, b) => Math.floor
   for (let i = 0; i <= n; i++) {
     // The ends lie in junctions, where the tarmac is wide open. The nearest clear cross-section speaks for them.
     const s = Math.max(Math.min(8, e.len / 2), Math.min(Math.max(e.len - 8, e.len / 2), (e.len * i) / n)), p = map.pose(e.i * 2, s), far = H + 7, at = (o: number) => tarmac(p.x - p.fz * o, p.z + p.fx * o); points++;
-    if (!at(0)) { A.push(-H); B.push(H); A0.push(-H); B0.push(H); continue; } let l = 0, r = 0; while (l > -far && at(l - .2)) l -= .2; while (r < far && at(r + .2)) r += .2;
+    if (!at(0)) { A.push(-H); B.push(H); A0.push(-H); B0.push(H); continue; } const [fl, fr] = flat(p, far); let l = 0, r = 0; while (l > fl + .01 && at(l - .2)) l -= .2; while (r < fr - .01 && at(r + .2)) r += .2;
     let rl = l, rr = r; { const cx = Math.floor(p.x / C), cz = Math.floor(p.z / C), reach = e.len / n / 2 + 1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [u, w] of rail.get(`${cx + i}_${cz + j}`) ?? []) { const L = Math.hypot(w[0] - u[0], w[1] - u[1]); if (L < .05 || Math.abs((w[0] - u[0]) * p.fx + (w[1] - u[1]) * p.fz) / L < .85) continue; for (const [x, z] of [u, w]) { const s = (x - p.x) * p.fx + (z - p.z) * p.fz, o = (z - p.z) * p.fx - (x - p.x) * p.fz; if (Math.abs(s) > reach || Math.abs(o) < .8) continue; if (o > 0) rr = Math.min(rr, o - .4); else rl = Math.max(rl, o + .4); } } }
     // Only a kerb moves a lane. Where another road runs beside this one on the same tarmac, the move ends halfway to it.
     const l0 = l, r0 = r, fitTo = (l: number, r: number) => { let L = l, R = r;
