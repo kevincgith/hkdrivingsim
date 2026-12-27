@@ -62,9 +62,9 @@ export class Traffic {
   /** Pillars beside or on each road: distance along it and distance to its right. Vehicles ease over to pass through the nearest gap. */
   private near = new Map<number, [number, number][]>();
   private dodge(d: number, s: number, o: number, kind: number) {
-    const l = this.near.get(d >> 1); if (!l) return o; const e = this.map.edges[d >> 1], back = d & 1, S = back ? e.len - s : s, O = back ? -o : o, need = KINDS[kind].wid / 2 + .32, c = l.filter(q => Math.abs(q[0] - S) < 13); if (!c.length || c.every(q => Math.abs(q[1] - O) >= need)) return o;
-    const ok = c.flatMap(q => [q[1] - need, q[1] + need]).filter(v => Math.abs(v) < e.w / 2 + .5 && c.every(q => Math.abs(q[1] - v) > need - .01)).sort((a, b) => Math.abs(a - O) - Math.abs(b - O))[0]; if (ok === undefined) return o;
-    const t = Math.min(...c.filter(q => Math.abs(q[1] - O) < need).map(q => Math.max(0, Math.abs(q[0] - S) - 5) / 8)), w = 1 - Math.min(1, t), v = O + (ok - O) * w * w * (3 - 2 * w); return back ? -v : v;
+    const l = this.near.get(d >> 1); if (!l) return o; const e = this.map.edges[d >> 1], back = d & 1, S = back ? e.len - s : s, O = back ? -o : o, need = KINDS[kind].wid / 2 + .32, full = Math.max(5, KINDS[kind].len / 2 + 3.5) /* a long one must be clear of it before its nose gets there */, side = (c: [number, number][]) => c.flatMap(q => [q[1] - need, q[1] + need]).filter(v => Math.abs(v) < e.w / 2 + .5 && c.every(q => Math.abs(q[1] - v) > need - .01)).sort((a, b) => Math.abs(a - O) - Math.abs(b - O))[0]; let c = l.filter(q => Math.abs(q[0] - S) < full + 12); if (!c.length || c.every(q => Math.abs(q[1] - O) >= need)) return o;
+    let ok = side(c); if (ok === undefined) { /* no one path past them all: take those close by first */ c = c.filter(q => Math.abs(q[0] - S) < 13); ok = side(c); } if (ok === undefined || c.every(q => Math.abs(q[1] - O) >= need)) return o;
+    const t = Math.min(...c.filter(q => Math.abs(q[1] - O) < need).map(q => Math.max(0, Math.abs(q[0] - S) - full) / 12)), w = 1 - Math.min(1, t), v = O + (ok - O) * w * w * (3 - 2 * w); return back ? -v : v;
   }
   /** Real bus and minibus routes, by road direction. Without them, buses go anywhere. */
   routes: Route[] = []; private on = new Map<number, number[]>(); private blinds: Blinds | null = null;
