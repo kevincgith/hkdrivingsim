@@ -65,7 +65,7 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 
 ## Data credits
 
-Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Barriers and trees: Highways Department, Leisure and Cultural Services Department and Architectural Services Department, through the Common Spatial Data Infrastructure. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik.
+Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Barriers and trees: Highways Department, Leisure and Cultural Services Department and Architectural Services Department, through the Common Spatial Data Infrastructure. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik. The lettering of the direction signs is traced from drawings TM1 to TM3 of the UK Department for Transport: contains public sector information licensed under the Open Government Licence v3.0.
 
 ### Real streets and buildings
 
