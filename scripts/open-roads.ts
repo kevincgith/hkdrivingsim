@@ -7,9 +7,11 @@ const DIR = 'public/data/b', HIGH = 4.2, C = 6, { unit: U, block: B, tiles } = J
 type Sheet = ReturnType<typeof sheetsOf>[number]; type V = number[];
 /** Places are in metres; the last two numbers of a corner are its spot on the photo. */
 const files = new Map<string, Sheet[]>(), grid = new Map<string, V[][]>();
+/** Only places on the middle of a street are ever looked up, so only triangles there are kept. */
+const wanted = new Set<string>(); map.edges.forEach((E, e) => { for (let s = 0; s < E.len + 4; s += 4) { const p = map.pose(e * 2, Math.min(E.len, s)); wanted.add(`${Math.floor(p.x / C)}_${Math.floor(p.z / C)}`); } });
 for (const k of keys) { const z = gunzipSync(fs.readFileSync(`${DIR}/${k}.bin`)), [tx, tz] = k.split('_').map(Number), l = sheetsOf(unpack(z.buffer.slice(z.byteOffset, z.byteOffset + z.length) as ArrayBuffer));
   for (const { P, I } of l) {
-    for (let i = 0; i < I.length; i += 3) { const t = [0, 1, 2].map(q => { const v = I[i + q] * 4; return [P[v] * U + tx * B, P[v + 1] * U, P[v + 2] * U + tz * B]; }), x = t.map(v => v[0]), y = t.map(v => v[2]); for (let a = Math.floor(Math.min(...x) / C); a <= Math.max(...x) / C; a++) for (let c = Math.floor(Math.min(...y) / C); c <= Math.max(...y) / C; c++) { const g = `${a}_${c}`, q = grid.get(g); if (q) q.push(t); else grid.set(g, [t]); } } } files.set(k, l); }
+    for (let i = 0; i < I.length; i += 3) { const t = [0, 1, 2].map(q => { const v = I[i + q] * 4; return [P[v] * U + tx * B, P[v + 1] * U, P[v + 2] * U + tz * B]; }), x = t.map(v => v[0]), y = t.map(v => v[2]); for (let a = Math.floor(Math.min(...x) / C); a <= Math.max(...x) / C; a++) for (let c = Math.floor(Math.min(...y) / C); c <= Math.max(...y) / C; c++) { const g = `${a}_${c}`; if (!wanted.has(g)) continue; const q = grid.get(g); if (q) q.push(t); else grid.set(g, [t]); } } } files.set(k, l); }
 /** Whether the line from a to b passes through a triangle. */
 function meets(a: V, b: V, t: V[]) { const sub = (p: V, q: V) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]], x = (p: V, q: V) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], dot = (p: V, q: V) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], d = sub(b, a), e = sub(t[1], t[0]), f = sub(t[2], t[0]), p = x(d, f), D = dot(e, p); if (Math.abs(D) < 1e-9) return false; const s = sub(a, t[0]), u = dot(s, p) / D, q = x(s, e), v = dot(d, q) / D, w = dot(f, q) / D; return u >= 0 && v >= 0 && u + v <= 1 && w >= 0 && w <= 1; }
 interface Box { x: number; z: number; fx: number; fz: number; l: number; w: number; y0: number; y1: number }

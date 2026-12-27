@@ -50,7 +50,7 @@ export class Real {
     this.wait.add(k); this.load(k).catch(e => { this.failed.add(k); console.error(`Buildings ${k}: ${e}`); }).finally(() => { this.wait.delete(k); this.update(this.x, this.z); }); if (this.wait.size < 2) this.update(x, z);
   }
   private async load(k: string) {
-    const n = this.index!.tiles[k], ok = (r: Response) => { if (!r.ok) throw new Error(String(r.status)); return r; }, [b, ...pics] = await Promise.all([get(`${this.base}b/${k}.bin`).then(r => new Response(ok(r).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(unpack), ...Array.from({ length: n }, (_, i) => this.picture(`${this.base}b/${k}_${i}.webp`, n > 3))]) as [ArrayBuffer, ...THREE.Texture[]];
+    const n = this.index!.tiles[k], ok = (r: Response) => { if (!r.ok) throw new Error(String(r.status)); return r; }, [b, ...pics] = await Promise.all([get(`${this.base}b/${k}.bin`).then(r => new Response(ok(r).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(unpack), ...Array.from({ length: n }, (_, i) => this.picture(`${this.base}b/${k}_${i}.avif`, n > 3))]) as [ArrayBuffer, ...THREE.Texture[]];
     const head = new Int32Array(b, 0, 1 + n * 2), g = new THREE.Group(), [tx, tz] = k.split('_').map(Number); let o = head.byteLength;
     for (let i = 0; i < n; i++) {
       const nv = head[1 + i * 2], ni = head[2 + i * 2], t = this.dress(pics[i]);
@@ -67,6 +67,6 @@ export class Real {
   private honing = false;
   private async hone() {
     if (this.honing || !this.bc) return; this.honing = true; const next = () => { if (this.wait.size) return; let best: THREE.Mesh | null = null, at = '', d = NEAR; for (const [k, g] of this.loaded) { const e = this.dist(k); if (e >= d) continue; const m = g.children.find(c => !c.userData.full); if (m) { best = m as THREE.Mesh; at = k; d = e; } } return best && { m: best as THREE.Mesh, k: at }; };
-    try { for (let q = next(); q; q = next()) { const { m, k } = q, g = this.loaded.get(k)!; m.userData.full = true; const t = this.dress(await this.picture(`${this.base}b/${k}_${g.children.indexOf(m)}.webp`, false, false)); if (this.loaded.get(k) !== g) { t.dispose(); continue; } await new Promise(r => requestAnimationFrame(r)); this.upload(t); const a = m.material as THREE.MeshLambertMaterial, old = a.map; a.map = a.emissiveMap = t; old?.dispose(); } } catch (e) { console.error(`Photo: ${e}`); } finally { this.honing = false; }
+    try { for (let q = next(); q; q = next()) { const { m, k } = q, g = this.loaded.get(k)!; m.userData.full = true; const t = this.dress(await this.picture(`${this.base}b/${k}_${g.children.indexOf(m)}.avif`, false, false)); if (this.loaded.get(k) !== g) { t.dispose(); continue; } await new Promise(r => requestAnimationFrame(r)); this.upload(t); const a = m.material as THREE.MeshLambertMaterial, old = a.map; a.map = a.emissiveMap = t; old?.dispose(); } } catch (e) { console.error(`Photo: ${e}`); } finally { this.honing = false; }
   }
 }
