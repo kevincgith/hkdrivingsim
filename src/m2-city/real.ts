@@ -3,7 +3,7 @@ import { unpack } from './pack';
 import * as THREE from 'three'; import { TILE } from '../config/areas'; import { get } from './store';
 /** Side of a block of photo buildings. */
 export const BLOCK = TILE / 2;
-export interface Index { unit: number; cover: number[][]; tiles: Record<string, number> }
+export interface Index { unit: number; cover: number[][]; /** Places inside the cover where a photo building is missing, so the plain one stays. */ gaps?: number[][]; tiles: Record<string, number> }
 /** Close up, a photo of about 24 dots a metre is stretched over the screen and looks smeared. Its own edges are drawn firmer there, never past the tones beside them, and a fine grain like that of paint or stone covers the rest. Nothing is added that could be read as a sign or a window. */
 const CRISP = `vec3 pic = sampledDiffuseColor.rgb; {
 	vec2 dots = vec2( textureSize( map, 0 ) ), step1 = fwidth( vMapUv ) * dots; float close = smoothstep( .8, .25, max( step1.x, step1.y ) );

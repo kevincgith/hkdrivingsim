@@ -2,6 +2,7 @@
  * Lands Department "3D Visualisation Map (Individualised models)" from Open3Dhk, one 1:1000 map sheet at a time.
  *   npm run buildings:fetch -- 11-SW-15A [more sheets]
  *   npm run buildings:fetch -- --bridges 11-SW-15A    the small folder of footbridges, flyovers and subways instead
+ *   npm run buildings:fetch -- --accept-missing 11-NW-25B    use the sheet although one or two of its models keep failing
  * A sheet is about 1 GB, nearly all photos. This reads single buildings out of the remote zip, keeps each photo at up to SIZE pixels, stored smaller. It can be stopped and started again. LANDSD_DOWNLOAD_KEY must be in .env: accept the terms at https://3d.map.gov.hk/download-api.
  */
 import fs from 'node:fs'; import path from 'node:path'; import { inflateRawSync, gzipSync } from 'node:zlib'; import sharp from 'sharp';
@@ -35,5 +36,5 @@ for (const sheet of sheets) {
     for (const [k, im] of (g.images ?? []).entries()) { const b = file.get(im.uri) ?? file.get([...file.keys()].find(f => same(f) === same(im.uri)) ?? ''); if (!b) throw new Error(`${id}: ${im.uri} missing`); await sharp(b, { limitInputPixels: false }).flatten({ background: '#999' }).resize(SIZE, SIZE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82, effort: 2 }).toFile(`${dir}/${id}_${k}.webp`); }
     fs.writeFileSync(`${dir}/${id}.json.gz`, gzipSync(JSON.stringify({ m: node, prims }))); if (++done % 25 === 0) console.log(`${sheet}: ${done}/${todo.length}, ${(got / 1e6).toFixed(0)} MB, ${(got / 1e3 / (Date.now() - t0)).toFixed(2)} MB/s`);
   };
-  const q = [...todo], bad: string[] = []; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (q.length) { const t = q.shift()!; try { await one(t); } catch (e) { bad.push(`${t[0]}: ${(e as Error).message}`); } } })); console.log(`${sheet}: finished, ${done} fetched, ${bad.length} failed`, bad.slice(0, 5)); if (bad.length) process.exitCode = 1; else fs.writeFileSync(`${dir}/done`, '');
+  const q = [...todo], bad: string[] = []; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (q.length) { const t = q.shift()!; try { await one(t); } catch (e) { bad.push(`${t[0]}: ${(e as Error).message}`); } } })); console.log(`${sheet}: finished, ${done} fetched, ${bad.length} failed`, bad.slice(0, 5)); /* a sheet with models missing is not used, unless they were looked at and accepted; the file then lists them */ const spare = process.argv.includes('--accept-missing') && bad.length < 3; if (bad.length && !spare) process.exitCode = 1; else fs.writeFileSync(`${dir}/done`, bad.join('\n'));
 }
