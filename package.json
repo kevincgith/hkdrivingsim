@@ -53,6 +53,7 @@
     "buildings:open": "tsx scripts/open-roads.ts",
     "crossings:build": "tsx scripts/build-crossings.ts",
     "stoplines:build": "tsx scripts/build-stoplines.ts",
+    "shore:build": "tsx scripts/build-shore.ts",
     "slivers:build": "tsx scripts/build-slivers.ts",
     "seams:build": "tsx scripts/build-seams.ts",
     "boards:learn": "tsx scripts/build-boards.ts --learn",
