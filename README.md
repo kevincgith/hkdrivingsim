@@ -65,13 +65,14 @@ Copy `.env.example` to `.env` and set `LANDSD_KEY`. The local server adds the ke
 
 ## Data credits
 
-Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Barriers and trees: Highways Department, Leisure and Cultural Services Department and Architectural Services Department, through the Common Spatial Data Infrastructure. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik. The lettering of the direction signs is traced from drawings TM1 to TM3 of the UK Department for Transport: contains public sector information licensed under the Open Government Licence v3.0.
+Road Network (2nd Generation), Transport Department, and Digital Terrain Model, Lands Department, both through DATA.GOV.HK. Barriers and trees: Highways Department, Leisure and Cultural Services Department and Architectural Services Department, through the Common Spatial Data Infrastructure. Map data from OpenStreetMap contributors, under the Open Database Licence, extracted by Geofabrik. The lettering of the direction signs is traced from drawings TM1 to TM3 of the UK Department for Transport: contains public sector information licensed under the Open Government Licence v3.0. Chinese sign lettering is set in Noto Sans HK, under the SIL Open Font License 1.1 (`public/NotoSansHK-OFL.txt`).
 
 ### Real streets and buildings
 
 - `npm run basemap:fetch` then `npm run streets:build` makes surveyed streets. The fetch can be stopped and resumed. Then run `npm run lanes:build`, which measures where the kerbs lie so that traffic keeps to the tarmac.
 - `npm run buildings:fetch -- 11-SW-15A` then `npm run buildings:build` and `npm run buildings:open` make photo-textured buildings. It needs `LANDSD_DOWNLOAD_KEY` in `.env`. Add `--bridges` to fetch the footbridges of a sheet.
 - Sheets in use: 11-NW-19B, 19D, 24B, 24D, 25A, 25C, 11-SE-1D, 6A, 7B, 8A, 8C, 8D, 13B, 11-SW-4B, 4D, 5A, 5B, 5C, 6D, 7A, 7B, 8A, 8B, 8D, 9C, 9D, 10C, 10D, 13C, 14A, 14B, 15A, 15B, 11D, 20B, 23D, 24D, 25C, 11-SE-2C, 11A, 19A, 15-NW-4A, 11-SW-7D, 8C, 13B, 15D, 24C, 11-SE-6B, 6C, 7A, 7D, 19B, 11-SW-17C, 7C, 23C, 15C, 11-SE-1C, 4A, 4C, 11C and 20A. In the new towns: 11-NE-23B, 11-NE-18D, 7-SW-15D, 7-SW-16A, 7-SE-11C and 6-SE-20B.
+- Chinese sign lettering: `scripts/han-glyphs.py` takes the characters out of Noto Sans HK, then `npm run boards:learn` (about 4 minutes) learns how the drawings write each one. Run both before the first `boards:build`.
 - After new sheets, run `npm run buildings:float` before `buildings:build`: it lists building models that hang in the air. `buildings:build` also writes `data/raw/roofs.json`, the noise covers over flyovers. The street lamps and sign gantries read it, so rebuild `streets:build` and `boards:build` when it changes.
 - `npm run trees:fetch` gets the Highways Department's tree records (about 1.3 MB). Run it before `npm run streets:build`.
 - `npm run layers:fetch` gets crash barriers, park and slope trees, sign gantries, street name plates, taxi stands and meters from the government's open map service.

@@ -25,7 +25,7 @@ export const bad = new Map<string, number>();
 /** The line put right, or null if any part of it cannot be trusted. */
 export function proof(text: string): string | null {
   const t = text.replace(/([a-z]{2,}) s(?= |$)/g, "$1's").split(' ').filter(Boolean); for (let i = 0; i + 1 < t.length; i++) { const j = t[i] + t[i + 1]; if (/^[A-Za-z]+[a-z]$/.test(j) && known(j) && local.has(j.toLowerCase()) && (!known(t[i]) || !known(t[i + 1]) || !/^[A-Z]/.test(t[i + 1]))) { t.splice(i, 2, j); i--; } }
-  for (let i = 0; i < t.length; i++) if (t[i] === 'I') { const j = `${t[i - 1] ?? ''}l`; if (i && known(j)) t.splice(--i, 2, j); else return null; }
+  /* a thin l standing apart: "Al l", "Wi l low", "Hi l l" */ for (let i = 0; i < t.length; i++) if (/^[Il]{1,2}$/.test(t[i])) { const l = 'l'.repeat(t[i].length), a = (t[i - 1] ?? '').replace(/(?<=[A-Za-z])I/g, 'l'), b = t[i + 1] ?? '', b2 = b.replace(/^I(?=[a-z]|$)/, 'l'); if (a && b && known(a + l + b2) && /^[a-z]*$/.test(b2)) t.splice(--i, 3, a + l + b2); else if (a && known(a + l)) t.splice(--i, 2, a + l); else return null; }
   const o: string[] = []; for (const w of t) { const p = w.split(/([()&\/,.-])/).filter(Boolean).map(q => (/^[()&\/,.-]$/.test(q) ? q : one(q))); if (p.some(q => q === null)) { bad.set(w, (bad.get(w) ?? 0) + 1); return null; } o.push(p.join('')); }
   const s = o.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')').replace(/ ([,.])/g, '$1').replace(/,(?=\w)/g, ', ').replace(/([.,-]) ?(?=\1)/g, '').replace(/([a-z])- (?=[A-Za-z])/g, '$1-').replace(/&(?=\w)/g, '& ').replace(/(\w)&/g, '$1 &').replace(/(\w)\(/g, '$1 ('); return /[A-Za-z0-9]/.test(s) && (s.match(/\(/g)?.length ?? 0) === (s.match(/\)/g)?.length ?? 0) ? s : null;
 }
