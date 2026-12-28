@@ -1,5 +1,6 @@
 /** Solid chevrons and thick hatching (road markings 1035, 1036, 1133). The drawings hold them in three ways: as closed outlines, as outlines in several pieces,
- *  or as the front and back edge of each bar only. All of these are filled with paint. Where only one stroke per chevron is drawn, it stays a line. */
+ *  or as the front and back edge of each bar only. All of these are filled with paint.
+ *  Where only one stroke per bar is drawn, singles() gives it the share of the spacing that bars have where both edges are drawn. */
 type P = [number, number]; type L = P[];
 const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]), mid = (l: L): P => l[l.length >> 1], len = (l: L) => l.reduce((t, p, i) => t + (i ? dist(l[i - 1], p) : 0), 0);
 export const area = (r: L) => Math.abs(r.reduce((t, a, i) => { const b = r[(i + 1) % r.length]; return t + (a[0] - r[0][0]) * (b[1] - r[0][1]) - (b[0] - r[0][0]) * (a[1] - r[0][1]); }, 0) / 2);
@@ -24,6 +25,27 @@ export function chevrons(parts: L[]): { fill: L[]; rest: L[] } {
   if (!(wide > small * 1.2) || small > 2.4 || gap.some((g, i) => (i % 2 === s) !== (g < (small + wide) / 2))) return { fill, rest: open };
   const gone = new Set<number>(); for (let i = s; i + 1 < row.length; i += 2) { const a = row[i].l, b0 = row[i + 1].l, b = dist(a[0], b0[0]) + dist(a[2], b0[2]) < dist(a[0], b0[2]) + dist(a[2], b0[0]) ? b0 : [...b0].reverse(); if (bar([...a, ...[...b].reverse()])) { gone.add(row[i].i); gone.add(row[i + 1].i); } }
   return { fill, rest: open.filter((_, i) => !gone.has(i)) };
+}
+/** Part of the spacing that is paint: 1.3 m of every 3.2 m in most strips on Hong Kong Island where both edges are drawn. */
+export const SHARE = .42;
+/** Bars drawn as a single stroke, at least three alike in an even row. The stroke is taken as the middle of the bar. Uneven rows are left as lines, since their strokes may be edges. */
+export function singles(parts: L[]): { fill: L[]; rest: L[] } {
+  const S = parts.map((l, i) => ({ l: clean(l), i })).filter(({ l }) => (l.length === 2 || l.length === 3) && len(l) > .4 && len(l) < 16), arms = (l: L): P[] => l.slice(1).map((p, i) => { const D = dist(l[i], p) || 1; return [(p[0] - l[i][0]) / D, (p[1] - l[i][1]) / D]; }), hub = (l: L): P => (l.length === 3 ? l[1] : [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2]);
+  const like = (a: L, b: L) => a.length === b.length && [b, [...b].reverse()].some(c => arms(c).every((v, k) => v[0] * arms(a)[k][0] + v[1] * arms(a)[k][1] > .97));
+  const near = S.map((s, i) => { const h = hub(s.l), u = arms(s.l); let best: { v: P; d: number; j: number } | null = null; S.forEach((t, j) => { if (i === j || !like(s.l, t.l)) return; const g = hub(t.l), v: P = [g[0] - h[0], g[1] - h[1]], D = Math.hypot(...v); if (D < .05 || D > 5 || (best && D >= best.d)) return; /* the next bar lies ahead, not at the end of this one */ if (u.some(w => Math.abs(v[0] * w[0] + v[1] * w[1]) > .93 * D)) return; best = { v, d: D, j }; }); const b = best as { v: P; d: number; j: number } | null; if (!b) return null; /* the bars on both sides belong to the row */ const also: number[] = []; S.forEach((t, j) => { if (j === i || !like(s.l, t.l)) return; const g = hub(t.l), v = [g[0] - h[0], g[1] - h[1]], D = Math.hypot(v[0], v[1]); if (D < b.d * 1.3 && Math.abs(v[0] * b.v[0] + v[1] * b.v[1]) > .9 * D * b.d) also.push(j); }); return { ...b, also }; });
+  // Rows: bars joined through their nearest neighbours.
+  const set = S.map((_, i) => i), find = (i: number): number => (set[i] === i ? i : (set[i] = find(set[i]))); near.forEach((n, i) => { for (const j of n?.also ?? []) set[find(i)] = find(j); }); const rows = new Map<number, number[]>(); S.forEach((_, i) => { if (near[i]) { const r = find(i), q = rows.get(r); if (q) q.push(i); else rows.set(r, [i]); } });
+  const fill: L[] = [], gone = new Set<number>(); for (const row of rows.values()) { if (row.length < 3) continue; const d = row.map(i => near[i]!.d).sort((a, b) => a - b), m = d[d.length >> 1]; if (m < 1.2 || d.filter(x => Math.abs(x - m) < m * .2).length < d.length * .8) continue;
+    for (const i of row) { const n = near[i]!, k = m * SHARE / 2 / n.d, [x, z] = [n.v[0] * k, n.v[1] * k], l = S[i].l; fill.push([...l.map(p => [p[0] + x, p[1] + z] as P), ...[...l].reverse().map(p => [p[0] - x, p[1] - z] as P)]); gone.add(S[i].i); } }
+  return { fill, rest: parts.filter((_, i) => !gone.has(i)) };
+}
+/** Works out the solid bars of many drawings. Some hold a whole strip and others one bar each, so what is left of drawings of one kind that lie within 3 m of each other is looked at together. The answers are in the order of the drawings; those of a group stand with its first. */
+export function strips(all: { parts: L[]; kind: string }[]): { fill: L[]; rest: L[] }[] {
+  const out = all.map(a => chevrons(a.parts)), B = out.map((o, i) => { const p = (o.rest.length ? o.rest : all[i].parts).flat(); return [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]; }), set = all.map((_, i) => i), find = (i: number): number => (set[i] === i ? i : (set[i] = find(set[i])));
+  const order = all.map((_, i) => i).filter(i => out[i].rest.length).sort((a, b) => B[a][0] - B[b][0]); order.forEach((i, n) => { for (let m = n + 1; m < order.length && B[order[m]][0] < B[i][2] + 3; m++) { const j = order[m]; if (all[i].kind === all[j].kind && B[j][1] < B[i][3] + 3 && B[i][1] < B[j][3] + 3) { const a = find(i), b = find(j); set[Math.max(a, b)] = Math.min(a, b); } } });
+  const groups = new Map<number, number[]>(); for (const i of order) { const r = find(i), g = groups.get(r); if (g) g.push(i); else groups.set(r, [i]); }
+  for (const [r, g] of groups) { let rest = g.flatMap(i => out[i].rest); if (g.length > 1) { const c = chevrons(rest); out[r].fill.push(...c.fill); rest = c.rest; } const s = singles(rest); for (const i of g) out[i].rest = []; out[r].fill.push(...s.fill); out[r].rest = s.rest; }
+  return out;
 }
 /** Whether p lies on the line from a to b, away from its ends. */
 function touches(a: P, b: P, p: P) { const x = b[0] - a[0], z = b[1] - a[1], L = Math.hypot(x, z); if (L < .1) return false; const t = ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (L * L); return t > 0 && t < 1 && t * L > .06 && (1 - t) * L > .06 && Math.abs((p[0] - a[0]) * z - (p[1] - a[1]) * x) / L < .04; }

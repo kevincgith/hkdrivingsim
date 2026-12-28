@@ -78,6 +78,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 - `npm run layers:fetch` gets crash barriers, park and slope trees, sign gantries, street name plates, taxi stands and meters from the government's open map service.
 - `npm run basemap:fetch -- --all` gets the street maps of the whole territory (about 7 GB with those already held). Add `--count` to see how many are missing first.
 - After the ground data changes, run `node src/m4-guide/make-land.mjs` to redraw the land under the flat maps.
+- `npm run lift:build`, after `decks:build`, moves painted lines that lie under a flyover up onto it. Run `lanes:build` and `decks:build` again after it.
 - `npm run paint:build` runs after `lanes:build` and `decks:build`, always both first. It lines the lanes up with the surveyed painted lines.
 - `npm run curves:build` runs after `paint:build`, once lanes no longer change. It chooses the curve that traffic follows through each junction.
 - `npm run heights:mend`, after `smooth:build`, sets right two stretches of raised road whose heights the fits get wrong; it can be run again safely.

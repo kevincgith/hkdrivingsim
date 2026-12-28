@@ -45,6 +45,7 @@
     "parapets:build": "tsx scripts/build-parapets.ts",
     "mids:build": "tsx scripts/build-mids.ts",
     "decks:build": "tsx scripts/build-decks.ts",
+    "lift:build": "tsx scripts/build-lift.ts",
     "paint:build": "tsx scripts/build-paint.ts",
     "walls:build": "tsx scripts/build-walls.ts",
     "names:build": "tsx scripts/build-names.ts",
