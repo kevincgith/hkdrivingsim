@@ -15,7 +15,8 @@ export interface RawEdge {
   ex?: string;           // exit number, as "exit,route"
   sp?: number;           // signed speed limit, only when recorded
   ln?: number;           // lanes, from OpenStreetMap or counted from the paint
-  w: number;             // drawn width in metres
+  w: number;             // drawn width in metres, narrower than recorded where several lines share a carriageway
+  rw?: number;           // the recorded width there, which the car may still use
   cl?: string;           // OpenStreetMap road class
   pf?: 1; pb?: 1;        // private cars prohibited forward / backward
   pn?: string;           // prohibition remark from the data

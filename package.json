@@ -55,6 +55,7 @@
     "rails:build": "tsx scripts/build-rails.ts",
     "lanecount:build": "tsx scripts/build-lanecount.ts",
     "lanes:build": "tsx scripts/build-lanes.ts",
+    "curves:build": "tsx scripts/build-curves.ts",
     "signs:build": "tsx scripts/build-signs.ts",
     "letters:build": "tsx scripts/letters.ts",
     "people:build": "tsx scripts/build-people.ts",

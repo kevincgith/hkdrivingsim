@@ -98,7 +98,7 @@ export class RoadMap {
   /** From edge to edge of the deck of a raised road, left and right of its recorded line. */
   deck(e: number, s: number): [number, number] { return this.strip(e * 2, s, this.decks); }
   /** How far a place found by near() lies outside that road; negative inside it. */
-  out(h: Hit): number { const e = this.edges[h.e]; if (e.st !== 1 || !this.decks[h.e]) return h.d - e.w / 2; const [a, b] = this.deck(h.e, h.s), o = h.d * h.side; return Math.max(a - o, o - b); }
+  out(h: Hit): number { const e = this.edges[h.e]; if (e.st !== 1 || !this.decks[h.e]) return h.d - (e.rw ?? e.w) / 2; const [a, b] = this.deck(h.e, h.s), o = h.d * h.side; return Math.max(a - o, o - b); }
   private strip(d: Dir, s: number, from: Record<number, number[]>): [number, number] { const e = this.edges[d >> 1], H = e.w / 2, l = from[d >> 1]; if (!l) return [-H, H]; const n = l.length / 2 - 1, q = Math.max(0, Math.min(n, ((d & 1 ? e.len - s : s) / e.len) * n)), i = Math.min(n - 1, Math.floor(q)), t = q - i, a = -H + (l[i * 2] * (1 - t) + l[i * 2 + 2] * t) / 10, b = H + (l[i * 2 + 1] * (1 - t) + l[i * 2 + 3] * t) / 10; return d & 1 ? [-b, -a] : [a, b]; }
   lanePose(d: Dir, s: number): Pose { const p = this.pose(d, s), o = this.laneOffset(d, s); p.x += -p.fz * o; p.z += p.fx * o; return p; }
 
