@@ -79,6 +79,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 - `npm run basemap:fetch -- --all` gets the street maps of the whole territory (about 7 GB with those already held). Add `--count` to see how many are missing first.
 - After the ground data changes, run `node src/m4-guide/make-land.mjs` to redraw the land under the flat maps.
 - `npm run paint:build` runs after `lanes:build` and `decks:build`, always both first. It lines the lanes up with the surveyed painted lines.
+- `npm run yards:build`, after `slivers:build`, paves the roads of bus termini and vehicle ferry piers from OpenStreetMap; it can be run again safely.
 - `npm run parapets:build`, after `decks:build`, measures which raised roads have a low kerb with rails and which a wall. `npm run marks:build`, after `paint:build` and `crossings:build`, paints the edge lines and hatching listed in `scripts/seen-marks.ts`; it can be run again safely.
 - `npm run slivers:build` makes thin strips that lie across lanes level with the road. Run it after `lanes:build` and before `seams:build`.
 - `npm run seams:build` makes neighbouring map squares meet. Run it last, after anything that changes the land, the streets or the walls.
