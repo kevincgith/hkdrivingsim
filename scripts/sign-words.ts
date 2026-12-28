@@ -1,5 +1,5 @@
 /** Checks words read from sign drawings against real names of Hong Kong and an English dictionary. A line with a word that is in neither stays as drawn, so nothing is misspelt. */
-import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import places from '../src/m4-guide/places.json';
+import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import places from '../src/m4-guide/places.json'; import { slip } from './sign-slips';
 const count = new Map<string, number>(), seenAs = (w: string) => count.get(w.toLowerCase()) ?? 0;
 const local = new Set<string>(), word = new Set<string>(), eat = (s: unknown) => { for (const w of String(s ?? '').match(/[A-Za-z']+/g) ?? []) if (w.length > 1) { const l = w.toLowerCase(); local.add(l); count.set(l, (count.get(l) ?? 0) + 1); } };
 const box = (f: string) => JSON.parse(gunzipSync(fs.readFileSync(f)).toString()), walk = (v: unknown): void => { if (typeof v === 'string') eat(v); else if (Array.isArray(v)) v.forEach(walk); };
@@ -39,10 +39,10 @@ const owns = (t: string) => t.replace(/([A-Za-z]*[a-z]{2}) s(?= |$)/g, (m, w: st
 /** Slips that leave every part of a line a real word. The container terminals and the Central piers have numbers only, so a B or an S there is a badly read 8 (the one sign with an S has "1-8" in its Chinese line); a line of nothing but figures and a B is such a list too. Parts of place names take a capital. */
 const settle = (t: string) => { const digit = (q: string) => q.replace(/(^|[ .,(-])[BS](?=$|[ .,)-])/g, (_, a: string) => a + '8'); if (/^[\dB &.,-]+$/.test(t) && /\d/.test(t) || /^- ?B$/.test(t)) t = digit(t); else t = t.replace(/\b((?:Container )?Terminals?|Pier)((?: (?:[BS]|\d+|to|&)(?:[-,]?(?:[BS]|\d+))?(?![A-Za-z]))+)/g, (_, a: string, b: string) => a + digit(b));
   /* a letter put right only now, "S Iow", can leave a name in two */ t = t.replace(/\b([B-HJ-Z]) ([a-z]{2,})\b/g, (m, a: string, b: string) => (known(a + b) ? a + b : m));
-  return t.replace(/(?<=[A-Za-z] )(wan|sha|lam|po|tsuen|tsui|kok|chau|shek|lun|mun|wun)(?= |,|$)/g, w => w[0].toUpperCase() + w.slice(1)).replace(/\b(QUEEN|KING|PRINCE) S\b/g, "$1'S").replace(/\bX- ?ray\b/g, 'X-ray'); };
+  return t.replace(/(?<=[A-Za-z] )(wan|sha|lam|po|tsuen|tsui|kok|chau|shek|lun|mun|wun)(?= |,|$)/g, w => w[0].toUpperCase() + w.slice(1)).replace(/\b(QUEEN|KING|PRINCE) S\b/g, "$1'S").replace(/\bX- ?ray\b/g, 'X-ray').replace(/\bChildren (?:& )?Hospital\b/, "Children's Hospital"); };
 export const bad = new Map<string, number>();
 /** The line put right, or null if any part of it cannot be trusted. */
-export function proof(text: string): string | null { const t = check(text); return t === null ? null : settle(t); }
+export function proof(text: string): string | null { const t = check(text); return t === null ? slip(text) : settle(t); }
 function check(text: string): string | null { text = text.replace(/ ef /g, ' of '); const t = strict(text); if (t !== null || text.includes('?')) return t; const o = owns(text).split(/([()&\/,.-])/).map(q => (/^[()&\/,.-]$/.test(q) ? q : respace(q))); if (o.some(q => q === null) || !/[A-Za-z]{4}/.test(o.join(' '))) return null; return strict(o.filter(Boolean).join(' ').replace(/ - /g, '-')); }
 function strict(text: string): string | null {
   const t = owns(text).split(' ').filter(Boolean); for (let i = 0; i + 1 < t.length; i++) { const j = t[i] + t[i + 1]; if (/^[A-Za-z]+[a-z]$/.test(j) && known(j) && local.has(j.toLowerCase()) && (!known(t[i]) || !known(t[i + 1]) || !/^[A-Z]/.test(t[i + 1]))) { t.splice(i, 2, j); i--; } }
