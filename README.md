@@ -87,6 +87,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 - `npm run slivers:build` makes thin strips that lie across lanes level with the road. Run it after `lanes:build` and before `seams:build`.
 - `npm run mids:build`, after `decks:build`, measures the walls between the two directions of flyovers in the 3D models. Run `decks:build` again after it, then `paint:build`.
 - `npm run tubes:build` lays the lanes of the Central-Wan Chai Bypass side by side in its two tubes. Run it after `lanecount:build` and before `curves:build`.
+- `npm run bypass:build`, after `tubes:build`, lays the bypass on its surveyed lanes. `npm run bypass:paint` puts the surveyed paint of the tunnel into the squares; run it again after `streets:build`.
 - `npm run undersea:build` adds the squares of open sea that the harbour tunnels run through. Run it after `data:build` and before `seams:build`.
 - `npm run seams:build` makes neighbouring map squares meet. Run it last, after anything that changes the land, the streets or the walls.
 - `npm run crossings:build` fills in the yellow bars of crossings the drawings give as loose strokes, and paints the traffic-light crossings they leave out. Run it after `streets:build` and before `stoplines:build`; it can be run again safely. `npm run rails:build` and `npm run yellow:build` follow: railings and no-stopping lines are put along the real kerb.

@@ -41,6 +41,8 @@
     "tunnels:open": "tsx scripts/open-tunnels.ts",
     "undersea:build": "tsx scripts/build-undersea.ts",
     "tubes:build": "tsx scripts/build-tubes.ts",
+    "bypass:build": "tsx scripts/build-bypass.ts",
+    "bypass:paint": "tsx scripts/paint-bypass.ts",
     "tunnels:ground": "tsx scripts/open-ground.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
     "mids:build": "tsx scripts/build-mids.ts",

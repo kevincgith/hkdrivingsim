@@ -7,9 +7,9 @@ export const area = (r: L) => Math.abs(r.reduce((t, a, i) => { const b = r[(i + 
 /** Points nearer than 2 cm are one, and points on a straight stretch go. */
 const clean = (l: L): L => { const o: L = []; for (const p of l) if (!o.length || dist(o[o.length - 1], p) > .02) o.push(p); return o.filter((p, i) => { if (!i || i === o.length - 1) return true; const a = o[i - 1], b = o[i + 1]; return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > .02 * dist(a, b); }); };
 /** A bar is at most this big: 1.3 m thick over two lanes, with room to spare. */
-const BIG = 16;
+const BIG = 16; /** On fast roads a bar is four metres long and can be wider than two lanes. With its six corners it cannot be taken for the outline of the whole strip. */ const HUGE = 45;
 export function chevrons(parts: L[]): { fill: L[]; rest: L[] } {
-  const fill: L[] = [], bar = (r: L) => { const q = clean(r); if (q.length > 3 && dist(q[0], q[q.length - 1]) < .05) q.pop(); const A = q.length > 2 ? area(q) : 0; if (A < .04 || A > BIG || q.length > 9) return false; fill.push(q); return true; };
+  const fill: L[] = [], bar = (r: L) => { const q = clean(r); if (q.length > 3 && dist(q[0], q[q.length - 1]) < .05) q.pop(); const A = q.length > 2 ? area(q) : 0; if (A < .04 || A > (q.length === 6 ? HUGE : BIG) || q.length > 9) return false; fill.push(q); return true; };
   let open = parts.map(clean).filter(l => l.length > 1 && len(l) > .03); open = open.filter(l => !(l.length > 3 && dist(l[0], l[l.length - 1]) < .05 && bar(l)));
   // Pieces that meet end to end, two at a point, are put together. Where three or more meet, a bar touches the edge line, and that is no joint.
   for (let again = true; again;) { again = false; const at = new Map<string, number[]>(), k = (p: P) => `${Math.round(p[0] * 20)}_${Math.round(p[1] * 20)}`; open.forEach((l, i) => { for (const p of [l[0], l[l.length - 1]]) { const q = at.get(k(p)); if (q) q.push(i); else at.set(k(p), [i]); } });
