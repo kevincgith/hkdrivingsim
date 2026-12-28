@@ -39,6 +39,7 @@
     "yards:build": "tsx scripts/build-yards.ts",
     "heights:mend": "tsx scripts/mend-heights.ts",
     "tunnels:open": "tsx scripts/open-tunnels.ts",
+    "undersea:build": "tsx scripts/build-undersea.ts",
     "tunnels:ground": "tsx scripts/open-ground.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
     "decks:build": "tsx scripts/build-decks.ts",

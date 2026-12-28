@@ -84,6 +84,7 @@ Road Network (2nd Generation), Transport Department, and Digital Terrain Model, 
 - `npm run yards:build`, after `slivers:build`, paves the roads of bus termini and vehicle ferry piers from OpenStreetMap; it can be run again safely.
 - `npm run parapets:build`, after `decks:build`, measures which raised roads have a low kerb with rails and which a wall. `npm run marks:build`, after `paint:build` and `crossings:build`, paints the edge lines and hatching listed in `scripts/seen-marks.ts`; it can be run again safely.
 - `npm run slivers:build` makes thin strips that lie across lanes level with the road. Run it after `lanes:build` and before `seams:build`.
+- `npm run undersea:build` adds the squares of open sea that the harbour tunnels run through. Run it after `data:build` and before `seams:build`.
 - `npm run seams:build` makes neighbouring map squares meet. Run it last, after anything that changes the land, the streets or the walls.
 - `npm run crossings:build` fills in the yellow bars of crossings the drawings give as loose strokes, and paints the traffic-light crossings they leave out. Run it after `streets:build` and before `stoplines:build`; it can be run again safely. `npm run rails:build` and `npm run yellow:build` follow: railings and no-stopping lines are put along the real kerb.
 - `npm run stoplines:build` adds the stop lines the drawings leave out, where a surveyed signal faces a drawn crossing. Run it after `streets:build`; it can be run again safely. `-- --list` only prints the places.
