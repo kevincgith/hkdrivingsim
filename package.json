@@ -43,6 +43,7 @@
     "tubes:build": "tsx scripts/build-tubes.ts",
     "tunnels:ground": "tsx scripts/open-ground.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
+    "mids:build": "tsx scripts/build-mids.ts",
     "decks:build": "tsx scripts/build-decks.ts",
     "paint:build": "tsx scripts/build-paint.ts",
     "walls:build": "tsx scripts/build-walls.ts",

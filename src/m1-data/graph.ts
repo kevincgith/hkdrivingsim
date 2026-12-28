@@ -23,6 +23,8 @@ export class RoadMap {
   decks: Record<number, number[]> = {};
   /** Concrete along the left and right edge of a raised road, cm above the deck. Under 50 it is a low kerb with metal rails. */
   edging: Record<number, number[]> = {};
+  /** Walls between the two directions of a flyover, from mids.bin: number of the section, offset and width in dm, height in cm (see scripts/build-mids.ts). */
+  mids: Record<number, number[]> = {};
   private grid = new Map<number, number[]>(); private packed = new Map<number, Float64Array>(); private names: RoadFile['names'];
 
   constructor(f: RoadFile) {
