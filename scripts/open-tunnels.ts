@@ -1,5 +1,6 @@
 /** Opens the stretches of road that the records call a tunnel but that lie under the open sky, and gives them their real heights. A road that is covered for part of its length is split at the tunnel's mouths; the pieces share its number.
  * Heights come from the Lands Department's 5 m ground survey; for the slip road at Quarry Bay, whose canopy hides the ground, from the room needed under the two ramps and from Street View by eye (DECISIONS.md, entry 270).
+ * The same table sets right open streets whose heights the first fit got wrong.
  * Run after heights:mend; running it again changes nothing. Usage: npm run tunnels:open */
 import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import type { RawEdge, RoadFile } from '../src/m1-data/types';
 /** By the Transport Department's road number. `open` drops the tunnel altogether; `roof` is the part that really is covered, in metres along the road (Infinity: on to its end); `at` lists heights along it. `walled`: a cutting between upright walls, not banks. */
@@ -14,6 +15,19 @@ export const OPENED: Record<number, { open?: 1; roof?: [number, number]; walled?
   // Victoria Park Road into the Central-Wan Chai Bypass: level with the park up to the fork, then an open cutting down to the mouth beside the bowling greens (entry 271).
   17765: { open: 1, at: [[0, 5.5], [30, 5], [60, 4.5], [95, 3.7]] }, 15926: { open: 1, at: [[0, 5.5], [30, 5], [60, 4.5], [89, 3.6]] }, 17766: { open: 1, walled: 1, at: [[0, 3.7], [14, 3.1]] }, 15759: { open: 1, walled: 1, at: [[0, 3.6], [19, 3.1]] }, 21152: { open: 1, walled: 1, at: [[0, 3.1], [50, .6]] }, 21156: { roof: [52, Infinity], walled: 1, at: [[0, .6], [52, -2], [282, -12.1]] },
   1602: { at: [[301, 11.3], [328, 9.4], [355, 7.4], [383, 6]] }, 2942: { at: [[40, 4], [80, 5.4], [106, 6.2]] }, 15763: { at: [[0, 6.2], [46, 5.5]] }, 23146: { at: [[0, 6], [31, 5.5]] }, 15681: { at: [[0, 6], [30, 5.5], [60, 5]] }, 15762: { at: [[0, 6], [30, 5.5], [60, 5], [90, 4.6], [121, 4.5]] }, 23095: { at: [[0, 5.5], [30, 5]] }, 15680: { at: [[0, 5], [30, 4.6], [61, 4.5]] }, 15764: { at: [[0, 4.5], [29, 4.7]] }, 15760: { at: [[0, 3.7], [31, 4.7]] }, 15761: { at: [[0, 4.7], [62, 5.7], [83, 6.2]] }, 15765: { at: [[0, 4.7], [64, 5.7], [80, 6.05]] },
+  // Steep streets on Hong Kong Island where the first height fit, which allows no more than one in five, cut straight past the surveyed heights on the roadway, and streets it drew towards a bridge or a tunnel beside them. Surveyed heights throughout; dead ends from the ground survey (entry 277).
+  // Wan Chai Gap Road, with Stubbs Road, Peak Road and Bowen Road where they meet it
+  13777: { at: [[0, 41.5], [87, 59.2], [128, 67.8], [181, 80.1], [215, 89.2], [244, 95.8], [269, 101.2], [306, 110.6], [353, 123.1]] }, 13778: { at: [[0, 123.1], [43, 133.8], [84, 144.5], [126, 152.1], [159, 157.9], [209, 167], [228, 170.7], [266, 177.7], [338, 186.5], [373, 192.2], [413, 200.3], [448, 209.8], [541, 232.5], [560, 236.2], [582, 239.9]] }, 15174: { at: [[946, 121], [970, 121.8], [995, 123.1]] }, 1739: { at: [[873, 237.1], [901, 238.4], [936, 239.9]] }, 586: { at: [[0, 239.9], [12, 241.1], [30, 242.2]] }, 23947: { at: [[0, 241.1], [24, 240.6], [31, 239.9]] },
+  // Fung Mat Road, level along the waterfront
+  3282: { at: [[201, 4.2], [264, 3.8], [353, 4]] }, 3281: { at: [[0, 4], [101, 4], [180, 4], [277, 3.8]] }, 30556: { at: [[0, 3.5], [49, 4]] },
+  // King's Road under the Kornhill Road Flyover
+  2818: { at: [[0, 24.7], [11, 24.1], [25, 23.9], [87, 25.4], [137, 24.9], [154, 24]] }, 2935: { at: [[32, 26.2], [102, 24.7]] }, 101: { at: [[0, 24.7], [20, 24.8]] },
+  // Spring Garden Lane and Queen's Road East at its foot
+  25671: { at: [[0, 10.7], [3, 10.4], [43, 6.7]] }, 12205: { at: [[0, 12.3], [22, 10.7]] }, 36447: { at: [[0, 10.7], [2, 10.4], [12, 10.4]] }, 25539: { at: [[0, 6.7], [60, 6.4]] }, 25748: { at: [[44, 7], [100, 6.7]] }, 25749: { at: [[0, 6.7], [7, 7.1]] },
+  // Mount Kellett Road, Homestead Road, Peak Road and Gough Hill Path at the top
+  1576: { at: [[268, 423.4], [410, 423.8]] }, 15287: { at: [[0, 426], [45, 423.8]] }, 504: { at: [[0, 423.8], [38, 423.6], [51, 423]] }, 12171: { at: [[450, 423.1], [472, 423]] }, 30414: { at: [[0, 423], [43, 420.6], [57, 420.5]] }, 29463: { at: [[0, 414.4], [6, 415.3], [34, 419.6], [66, 423.7], [70, 423.8]] },
+  // Pok Fu Lam Road at Sassoon Road; Park Road; Lyttelton Road's upper end; the lane off Conduit Road
+  21750: { at: [[0, 131], [8, 131.2], [41, 131.4], [88, 133.3]] }, 21806: { at: [[261, 134.6], [287, 132.4], [298, 131]] }, 16203: { at: [[0, 131], [55, 131.9]] }, 821: { at: [[35, 98.3], [80, 102], [111, 104.9]] }, 13678: { at: [[0, 90], [39, 86.7], [57, 86.8], [90, 86.9]] }, 1702: { at: [[16, 153], [55, 149.3], [62, 148.7], [103, 143], [125, 141.9]] },
 };
 if (process.argv[1]?.endsWith('open-tunnels.ts')) {
   const F = 'public/data/roads.bin', file: RoadFile = JSON.parse(gunzipSync(fs.readFileSync(F)).toString()), log: string[] = []; let changed = 0;
