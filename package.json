@@ -38,6 +38,8 @@
     "marks:build": "tsx scripts/build-marks.ts",
     "yards:build": "tsx scripts/build-yards.ts",
     "heights:mend": "tsx scripts/mend-heights.ts",
+    "tunnels:open": "tsx scripts/open-tunnels.ts",
+    "tunnels:ground": "tsx scripts/open-ground.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
     "decks:build": "tsx scripts/build-decks.ts",
     "paint:build": "tsx scripts/build-paint.ts",
