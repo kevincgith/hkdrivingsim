@@ -1,0 +1,8 @@
+import { describe, expect, it } from 'vitest'; import { map } from './data'; import { along, dashes } from '../scripts/painted';
+const by = (id: number) => map.edges.find(e => e.id === id)!, named = (n: string) => map.edges.filter(e => map.name(e.i).en === n && e.st === 0 && e.ow && e.len > 200);
+describe('lanes counted from the paint', () => {
+  it('gives each direction of Pok Fu Lam Road two lanes', () => { const l = named('Pok Fu Lam Road'); expect(l.length).toBeGreaterThan(5); expect(l.filter(e => e.ln === 2).length / l.length).toBeGreaterThan(.8); });
+  it('shares the lanes of the Island Eastern Corridor between the two lines drawn along it', () => { for (const [id, n] of [[13959, 1], [14930, 2], [16232, 1], [15560, 3], [15564, 3]]) expect(by(id).ln, String(id)).toBe(n); });
+  it('keeps traffic off the lane lines there', () => { for (const id of [13959, 14930, 15560, 16129, 17121, 282]) { const e = by(id), N = e.ln ?? 1; let on = 0, all = 0; for (let s = 15; s < e.len - 15; s += 5) { const p = map.pose(e.i * 2, s), [a, b] = map.span(e.i * 2, s), l = along(dashes[0], p, 14); all++; if (Array.from({ length: N }, (_, k) => a + (b - a) * (k + .5) / N).some(o => l.some(q => Math.abs(q - o) < .6))) on++; } expect(on / all, String(id)).toBeLessThan(.15); } });
+});
+it('leads Victoria Park Road level to the fork and down an open cutting into the bypass', () => { for (const id of [17765, 15926, 21152]) { const e = by(id); expect(e.st, String(id)).toBe(0); for (let s = 0; s + 10 < e.len; s += 5) expect(Math.abs(map.pose(e.i * 2, s + 10).y - map.pose(e.i * 2, s).y), `${id} ${s}`).toBeLessThan(.8); } expect(map.edges.filter(e => e.id === 21156).map(e => e.st)).toEqual([0, 2]); });
