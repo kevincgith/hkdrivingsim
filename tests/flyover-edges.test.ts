@@ -1,0 +1,13 @@
+import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { describe, expect, it } from 'vitest'; import { map } from './data'; import { SEEN } from '../scripts/seen-marks'; import { TILE } from '../src/config/areas';
+const rd = (f: string) => JSON.parse(gunzipSync(fs.readFileSync(`public/data/${f}`)).toString());
+describe('edges of raised roads', () => {
+  const E: Record<string, number[]> = rd('parapets.bin'), named = (n: string) => map.edges.filter(e => e.st === 1 && map.name(e.i).en === n);
+  it('gives each side a kerb or a wall, on raised roads only', () => { for (const [i, v] of Object.entries(E)) { expect(map.edges[+i].st, i).toBe(1); expect(v.length).toBe(2); for (const h of v) expect((h >= 15 && h <= 35) || (h >= 70 && h <= 110), `${i}: ${h}`).toBe(true); } });
+  it('has the kerb and rails seen on Hung Hing Road Flyover, and the walls of the Island Eastern Corridor', () => { for (const e of named('Hung Hing Road Flyover')) expect(Math.max(...E[e.i]), String(e.i)).toBeLessThan(50); const iec = named('Island Eastern Corridor').filter(e => E[e.i]); expect(iec.filter(e => Math.min(...E[e.i]) > 50).length / iec.length).toBeGreaterThan(.95); });
+});
+describe('markings added by eye', () => {
+  const near = new Set(SEEN.flatMap(s => { const o: string[] = []; for (let t = s.from; t <= Math.min(s.to, map.edges[s.e].len); t += 5) { const p = map.pose(s.e * 2, t); for (const i of [-15, 0, 15]) for (const j of [-15, 0, 15]) o.push(`${Math.floor((p.x + i) / TILE)}_${Math.floor((p.z + j) / TILE)}`); } return o; }));
+  it('lie on raised roads that exist', () => { for (const s of SEEN) { expect(map.edges[s.e]?.st, String(s.e)).toBe(1); expect(s.from).toBeLessThan(Math.min(s.to, map.edges[s.e].len)); } });
+  it('are painted, and stand clear of the middle of every lane', () => { let lines = 0, bars = 0; for (const k of near) { if (!fs.existsSync(`public/data/s/${k}.bin`)) continue; const D = rd(`s/${k}.bin`), [X, Z] = k.split('_').map((v: string) => +v * TILE); bars += D.fills.filter((f: any[]) => f[3] === 7).length;
+    for (const l of D.lines.filter((l: any[]) => l[6] === 7)) { lines++; let x = 0, z = 0; for (let i = 0; i < l[5].length; i += 2) { x += l[5][i]; z += l[5][i + 1]; const h = map.near(X + x / 100, Z + z / 100, 12).filter(h => map.edges[h.e].st === 1 && SEEN.some(s => s.e === h.e)); expect(h.some(h => { const [a, b] = map.span(h.e * 2, h.s), o = h.d * h.side; return Math.min(Math.abs(o - a), Math.abs(o - b)) < .5; }), `${k} ${X + x / 100},${Z + z / 100}`).toBe(true); } } } expect(lines).toBeGreaterThan(10); expect(bars).toBeGreaterThan(50); });
+});

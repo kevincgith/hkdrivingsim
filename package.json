@@ -35,6 +35,8 @@
     "trams:build": "tsx scripts/build-trams.ts",
     "stops:build": "tsx scripts/build-stops.ts",
     "routes:build": "tsx scripts/build-routes.ts",
+    "marks:build": "tsx scripts/build-marks.ts",
+    "parapets:build": "tsx scripts/build-parapets.ts",
     "decks:build": "tsx scripts/build-decks.ts",
     "paint:build": "tsx scripts/build-paint.ts",
     "walls:build": "tsx scripts/build-walls.ts",

@@ -21,6 +21,8 @@ export class RoadMap {
   spans: Record<number, number[]> = {};
   /** Surveyed edges of raised roads, in the same form. */
   decks: Record<number, number[]> = {};
+  /** Concrete along the left and right edge of a raised road, cm above the deck. Under 50 it is a low kerb with metal rails. */
+  edging: Record<number, number[]> = {};
   private grid = new Map<number, number[]>(); private packed = new Map<number, Float64Array>(); private names: RoadFile['names'];
 
   constructor(f: RoadFile) {

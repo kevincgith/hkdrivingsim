@@ -42,7 +42,7 @@ class Known {
     i = this.slot(x, z); this.t[i] = x; this.t[i + 1] = z; this.t[i + 2] = h; return h;
   }
 }
-export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atlas, stops: number[], map: RoadMap, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, o: Out, board?: BoardFile, held: (x: number, z: number) => boolean = () => true): { tr: Float32Array; sig: Float32Array; bays: Float32Array; foot: Float32Array; solid: number[]; brk: number[] } {
+export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atlas, stops: number[], map: RoadMap, tx: number, tz: number, hs: Int16Array, cv: Uint8Array, N: number, o: Out, board?: BoardFile, held: (x: number, z: number) => boolean = () => true, painted: (x: number, z: number) => boolean = () => false): { tr: Float32Array; sig: Float32Array; bays: Float32Array; foot: Float32Array; solid: number[]; brk: number[] } {
   const X = tx * TILE, Z = tz * TILE, un = (l: number[]): P[] => { const r: P[] = []; let a = 0, b = 0; for (let i = 0; i < l.length; i += 2) { a += l[i]; b += l[i + 1]; r.push([X + a / 100, Z + b / 100]); } return r; };
   // Most points are asked about several times, so street heights are remembered. A quick look per 10 m patch also tells where there is no flyover or tunnel at all.
   const known = new Known(), flat = (x: number, z: number) => known.get(x, z, () => low.at(x, z));
@@ -197,6 +197,8 @@ export function streets(D: StreetFile, shapes: Record<string, Shape>, atlas: Atl
     if (!lv && wet) { let to: P | null = null; for (let r = .25; r <= 4 && !to; r += .25) for (let a = 0; a < 16 && !to; a++) { const c = Math.cos(a * Math.PI / 8), q = Math.sin(a * Math.PI / 8); if (!inRoad(x + c * r, z + q * r) && !inRoad(x + c * (r + .35), z + q * (r + .35))) to = [x + c * (r + .35), z + q * (r + .35)]; } if (!to) continue; [x, z] = to; }
     // On a flyover the post stands on the barrier. Where our deck lies a little to one side of the surveyed one, the post moves with it.
     if (lv && map.out(h) < -.1) { const at = aside(h, x, z); if (!at) continue; [x, z] = at; }
+    // Nor does one stand on the painted ground where two raised roads part or meet: it is a lamp of the street below, or the survey is off.
+    if (lv && painted(x, z)) continue;
     let y = H(x, z, lv);
     // Where two decks run into one, the edge of the first may lie in the middle of the second.
     if (lv && map.near(x, z, 16).some(q => map.edges[q.e].st === 1 && Math.abs(q.y - y) < 2 && map.out(q) < -.6)) continue;
