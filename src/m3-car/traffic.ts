@@ -80,7 +80,12 @@ export class Traffic {
   lines(d: { r: Route[]; d: Record<string, number[]> }) { this.routes = d.r; this.on = new Map(Object.entries(d.d).map(([k, v]) => [+k, v])); this.blinds = new Blinds(d.r, CARS); this.group.add(this.blinds.group); }
   private pick(d: number, kind: number, route = -1) { if (kind === 5) { const n = this.tracks[d].n; return n.length ? n[Math.floor(Math.random() * n.length)] : -1; } const n = this.map.next(d); if (route >= 0) { const l = n.filter(x => x !== (d ^ 1) && this.on.get(x)?.includes(route) && this.room(x)[1] - this.room(x)[0] > KINDS[kind].wid + .1); if (l.length) return l[Math.floor(Math.random() * l.length)]; } const g = n.filter(x => x !== (d ^ 1) && this.fits(x, kind)), k = g.length ? g : n.filter(x => { const [a, b] = this.room(x); return b - a > KINDS[kind].wid + .1; }); return k.length ? k[Math.floor(Math.random() * k.length)] : -1; }
   private len(d: number, kind: number) { return kind === 5 ? this.tracks[d].len : this.map.edges[d >> 1].len; }
+  /** The place in a lane. Where the recorded road turns sharply at a single point, the lane swings round it over five metres instead of hopping sideways. */
   private pose(kind: number, d: number, s: number, lane: number) {
+    const o = this.spot(kind, d, s, lane), L = kind === 5 ? 0 : this.map.edges[d >> 1].len, R = Math.min(2.5, s, L - s); if (R < .5) return o; const a = this.spot(kind, d, s - R, lane), b = this.spot(kind, d, s + R, lane), t = wrap(b.h - a.h); if (Math.abs(t) < .2) return o;
+    let x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, h = t / 2; for (let k = 1; k < 10; k++) { const p = this.spot(kind, d, s - R + R * k / 5, lane); x += p.x; z += p.z; h += wrap(p.h - a.h); } return { ...o, x: x / 10, z: z / 10, h: a.h + h / 10 };
+  }
+  private spot(kind: number, d: number, s: number, lane: number) {
     if (kind === 5) { const t = this.tracks[d]; s = Math.max(0, Math.min(t.len, s)); let i = 1; while (i < t.c.length - 1 && t.c[i] < s) i++; const a = i * 2 - 2, k = (s - t.c[i - 1]) / (t.c[i] - t.c[i - 1] || 1), dx = t.p[a + 2] - t.p[a], dz = t.p[a + 3] - t.p[a + 1]; return { x: t.p[a] + dx * k, z: t.p[a + 1] + dz * k, y: NaN, h: Math.atan2(dx, -dz), p: 0 }; }
     const e = this.map.edges[d >> 1], q = this.map.pose(d, Math.max(0, Math.min(e.len, s))), o = this.dodge(d, s, this.offset(d, lane, s), kind); return { x: q.x - q.fz * o, z: q.z + q.fx * o, y: q.y, h: Math.atan2(q.fx, -q.fz), p: Math.atan(q.slope) };
   }
