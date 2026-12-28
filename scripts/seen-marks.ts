@@ -16,4 +16,6 @@ export const SEEN: Seen[] = [
   // Island Eastern Corridor at Quarry Bay, where the traffic from the harbour crossing runs behind chevrons, and at Shau Kei Wan, satellite picture 2026 and Street View
   ...strip(15496, -1, 0, 40, 2.8), ...strip(15492, -1, 0, 78, 2.8), ...strip(15492, -1, 78, 104, 2), ...strip(15492, -1, 104, 128, 1.3), { e: 15496, side: 0, lane: 1, dash: [2, 7], from: 0, to: 40 }, { e: 15492, side: 0, lane: 1, dash: [2, 7], from: 0, to: 52 },
   ...strip(14872, -1, 100, 300, 1.2),
+  // Lee Chung Yin Road, the unbroken centre line where Street View shows it
+  { e: 20013, side: 0, from: 105, to: 205 },
 ];
