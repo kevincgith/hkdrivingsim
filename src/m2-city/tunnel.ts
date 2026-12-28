@@ -1,12 +1,14 @@
 /** Tunnels and underpasses: a lined box with walkways, strip lights and portals. Light is painted into the colours, so no real lamps are needed. The look is generic: the data records only the road, its width and its height. */
 import type { Buf } from './tile.worker'; import type { RoadMap } from '../m1-data/graph'; import { TERRAIN_STEP } from '../config/areas';
 /** Tunnels, by the Transport Department's road number, where Street View shows solid double white lines between the lanes, a solid white line along both edges, and no arrows. The marking data leaves out the inside of tunnels.
- * Aberdeen Tunnel; Cross Harbour Tunnel; Western and Eastern Harbour Crossings; Central-Wan Chai Bypass with its two-lane slip roads, except the stretch where the records hold the same tube twice. */
-export const DOUBLE = new Set([1615, 3525, 6029, 10797, 6076, 11076, 18608, 27986, 17908, 17909, 21479, 31011, 31015, 31257]);
+ * Aberdeen Tunnel; Cross Harbour Tunnel; Western and Eastern Harbour Crossings; Central-Wan Chai Bypass with its two-lane slip roads. */
+export const DOUBLE = new Set([1615, 3525, 6029, 10797, 6076, 11076, 18608, 27986, 17908, 17909, 21479, 31011, 31015, 31256, 31257, 31259, 31260, 31321, 31322, 31323, 31324]);
+/** Roads that run through one tube side by side, with no wall between them (see build-tubes.ts): how many lanes this one has, and on which side of the tube the single lane lies, 1 right and -1 left. */
+export const JOINED = new Map<number, { two: boolean; on: 1 | -1 }>([[31256, { two: true, on: 1 }], [31260, { two: true, on: 1 }], [31322, { two: false, on: 1 }], [31324, { two: false, on: 1 }], [31323, { two: false, on: 1 }], [31259, { two: true, on: -1 }], [31321, { two: false, on: -1 }]]);
 /** Every solid or broken lane line inside a tunnel: how far right of the middle, how wide, and whether it is unbroken. Where the bypass has a fourth lane only the line beside the right-hand lane is certain to be double. */
 export function lanesIn(id: number, ln: number, w: number): { o: number; w: number; solid: boolean }[] {
   const l: { o: number; w: number; solid: boolean }[] = [], h = w / 2, two = DOUBLE.has(id); for (let k = 1; k < ln; k++) { const o = -h + w / ln * k; if (two && (ln < 4 || k === ln - 1)) l.push({ o: o - .14, w: .13, solid: true }, { o: o + .14, w: .13, solid: true }); else l.push({ o, w: .12, solid: false }); }
-  if (two) l.push({ o: -h + .18, w: .13, solid: true }, { o: h - .18, w: .13, solid: true }); return l;
+  const j = JOINED.get(id); if (two) for (const g of [-1, 1]) if (j && g === (j.two ? j.on : -j.on)) { /* the double line between the two roads belongs to the wider one */ if (j.two) l.push({ o: h * g - .14, w: .13, solid: true }, { o: h * g + .14, w: .13, solid: true }); } else l.push({ o: (h - .18) * g, w: .13, solid: true }); return l;
 }
 interface Pt { x: number; y: number; z: number; rx: number; rz: number; s: number; c?: number }
 export interface Around { map: RoadMap; s: Buf; x: Buf; ground: (x: number, z: number) => number; inT: (x: number, z: number) => boolean; other: (e: number, x: number, z: number, y: number, pad: number) => boolean }
@@ -44,7 +46,7 @@ export function tunnel(e: number, rail: Pt[], { map, s, x, ground, inT, other }:
   // Where two roads run into each other, only one of them carries the lamps, and both are lit alike.
   const shared = (p: Pt, o: number, first = false) => map.near(p.x + p.rx * o, p.z + p.rz * o, 9, p.y, 2).some(q => q.e !== e && map.edges[q.e].st === 2 && q.d < map.edges[q.e].w / 2 - .1 && (!first || q.e < e));
   // The Central-Wan Chai Bypass has plain pale panels above a concrete base, and two rows of lights. Elsewhere the lining is generic.
-  const pale = /Wan Chai Bypass/.test(map.name(e)?.en ?? ''), lamps = pale && E.w > 6 ? [-h * .42, h * .42] : E.w < 6 ? [0] : E.w < 9 ? [-h * .5, h * .5] : [-h * .58, 0, h * .58], long = E.len > 260;
+  const pale = /Wan Chai Bypass/.test(map.name(e)?.en ?? ''), tube = JOINED.get(E.id), lamps = tube ? [(tube.two ? -.45 : -1.3) * tube.on] : pale && E.w > 6 ? [-h * .42, h * .42] : E.w < 6 ? [0] : E.w < 9 ? [-h * .5, h * .5] : [-h * .58, 0, h * .58], long = E.len > 260;
   for (let i = 1; i < N; i++) {
     const a = P[i - 1], b = P[i]; if (!inT((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const wide = [0, 1].map(k => [W[k][i - 1], W[k][i]]);
     if (cut[i - 1]) {

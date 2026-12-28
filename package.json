@@ -40,6 +40,7 @@
     "heights:mend": "tsx scripts/mend-heights.ts",
     "tunnels:open": "tsx scripts/open-tunnels.ts",
     "undersea:build": "tsx scripts/build-undersea.ts",
+    "tubes:build": "tsx scripts/build-tubes.ts",
     "tunnels:ground": "tsx scripts/open-ground.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
     "decks:build": "tsx scripts/build-decks.ts",
