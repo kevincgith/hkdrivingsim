@@ -42,6 +42,7 @@
     "places:build": "tsx scripts/build-places.ts",
     "taxis:build": "tsx scripts/build-taxis.ts",
     "bridgeends:build": "tsx scripts/build-bridgeends.ts",
+    "smooth:build": "tsx scripts/build-smooth.ts",
     "level:build": "tsx scripts/build-level.ts",
     "streets:build": "tsx scripts/build-streets.ts",
     "yellow:build": "tsx scripts/build-yellow.ts",
