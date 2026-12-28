@@ -1,5 +1,13 @@
 /** Tunnels and underpasses: a lined box with walkways, strip lights and portals. Light is painted into the colours, so no real lamps are needed. The look is generic: the data records only the road, its width and its height. */
 import type { Buf } from './tile.worker'; import type { RoadMap } from '../m1-data/graph'; import { TERRAIN_STEP } from '../config/areas';
+/** Tunnels, by the Transport Department's road number, where Street View shows solid double white lines between the lanes, a solid white line along both edges, and no arrows. The marking data leaves out the inside of tunnels.
+ * Aberdeen Tunnel; Cross Harbour Tunnel; Western and Eastern Harbour Crossings; Central-Wan Chai Bypass with its two-lane slip roads, except the stretch where the records hold the same tube twice. */
+export const DOUBLE = new Set([1615, 3525, 6029, 10797, 6076, 11076, 18608, 27986, 17908, 17909, 21479, 31011, 31015, 31257]);
+/** Every solid or broken lane line inside a tunnel: how far right of the middle, how wide, and whether it is unbroken. Where the bypass has a fourth lane only the line beside the right-hand lane is certain to be double. */
+export function lanesIn(id: number, ln: number, w: number): { o: number; w: number; solid: boolean }[] {
+  const l: { o: number; w: number; solid: boolean }[] = [], h = w / 2, two = DOUBLE.has(id); for (let k = 1; k < ln; k++) { const o = -h + w / ln * k; if (two && (ln < 4 || k === ln - 1)) l.push({ o: o - .14, w: .13, solid: true }, { o: o + .14, w: .13, solid: true }); else l.push({ o, w: .12, solid: false }); }
+  if (two) l.push({ o: -h + .18, w: .13, solid: true }, { o: h - .18, w: .13, solid: true }); return l;
+}
 interface Pt { x: number; y: number; z: number; rx: number; rz: number; s: number; c?: number }
 export interface Around { map: RoadMap; s: Buf; x: Buf; ground: (x: number, z: number) => number; inT: (x: number, z: number) => boolean; other: (e: number, x: number, z: number, y: number, pad: number) => boolean }
 /** Inside height, walkway width and height, and how high the light panels reach. */

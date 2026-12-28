@@ -3,7 +3,7 @@ export interface Input { gas: number; brake: number; steer: number; /** Handbrak
 /** Highest speed the car is allowed, top speed in reverse, distance between the axles, and tyre radius. */
 export const CAP = 130 / 3.6, REVERSE = 15 / 3.6, BASE = 2.6, TYRE = .322;
 /** A 1.3 tonne hatchback. F and R are the distances from its centre of mass to the front and rear axles. */
-const MASS = 1300, G = 9.81, F = 1.2, R = BASE - F, SPIN = 1900, GRIP = [1.04, 1.3], STIFF = 11, SUB = 1 / 120, HAND = .58, HALF = .9;
+const MASS = 1300, G = 9.81, F = 1.2, R = BASE - F, SPIN = 1900, GRIP = [1.04, 1.3], STIFF = 11, SUB = 1 / 120, HAND = .58, HALF = .9, /** A step between two streets, in metres, that a wall holds up. */ LEDGE = 1.6;
 /** Gearbox: overall ratios with the final drive, first to sixth. */
 const GEARS = [13.2, 8, 5.6, 4.3, 3.5, 2.9], IDLE = 850, SHIFT = .22;
 /** Engine torque in newton metres at a given speed: rises to a flat middle and falls away near the limit. */
@@ -130,6 +130,8 @@ export class Car {
       // Bridges and tunnels have a wall at the edge, so there the whole width of the car has to fit, not just its middle.
       for (const w of [-HALF, HALF]) { let over = 9, nx = 0, nz = 0; for (const h of hits) { const e = map.edges[h.e], p = map.pose(h.e * 2, h.s), dx = this.x - h.x, dz = this.z - h.z; if (Math.abs(dx * p.fx + dz * p.fz) > e.w / 2) continue; const o = dz * p.fx - dx * p.fz + w * (p.fx * this.fx + p.fz * this.fz), [a, b] = map.deck(h.e, h.s), q = Math.abs(o) - Math.max(o > 0 ? b : -a, HALF + .2); if (q < over) { over = q; nx = -p.fz * Math.sign(o); nz = p.fx * Math.sign(o); } } if (over > 0 && over < 9) { const k = Math.min(over, 1.5 * dt + .02); this.x -= nx * k; this.z -= nz * k; this.touching = true; this.rub(nx, nz, dt); } }
     }
+    /* An upper street beside a lower one ends at its retaining wall, even where the recorded width reaches past it: the whole width of the car stays on its own level. */
+    if (this.world?.street && map.edges[best.e].st === 0 && inside.length) { const rx = -this.fz, rz = this.fx, away = (o: number) => { const y = this.world!.street!(this.x + rx * o, this.z + rz * o); return Math.abs(y - best!.y) > LEDGE && Math.abs(y - this.y) > LEDGE; }, l = away(-HALF), q = away(HALF); if (l !== q) { const g = l ? 1 : -1, k = away(0) ? .12 : 1.5 * dt + .02; this.x += rx * g * k; this.z += rz * g * k; this.touching = true; this.rub(-rx * g, -rz * g, dt); } }
     if (this.world && map.edges[best.e].st === 0) this.bounds(dt);
     this.edge = best.e; this.s = best.s; const p = map.pose(best.e * 2, best.s), g = p.fx * this.fx + p.fz * this.fz >= 0 ? 1 : -1; this.side = best.d * best.side * g;
     const slope = p.slope * (p.fx * this.fx + p.fz * this.fz), was = this.pitch; this.y += slope * this.v * dt; this.y += (best.y - this.y) * (1 - Math.exp(-dt * 14)); this.pitch += (Math.atan(slope) - this.pitch) * (1 - Math.exp(-dt * 7)); this.heaveV -= (this.pitch - was) * Math.abs(this.v) * .12;

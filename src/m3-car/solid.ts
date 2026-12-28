@@ -4,7 +4,7 @@ export interface Thing { set: string; id: number; kind: number; loose: boolean }
 /** What each kind of thing takes to break: the speed into it (m/s), the energy it costs per kilo of car (m2/s2), and how much of the car's speed it flies off with. In order: railing, crash barrier, steel bollard, stone bollard, traffic sign, street lamp, traffic light, bus stop pole, direction sign. All guesses, noted in DECISIONS.md. */
 export const BREAK = [[1.6, 5, .8], [4, 45, .6], [2.5, 12, .9], [7, 85, .5], [1.4, 3, .8], [5.5, 60, .4], [4.5, 32, .5], [1.6, 5, .75], [2, 9, .6]].map(([hold, cost, fly]) => ({ hold, cost, fly }));
 /** The world off the road. `ground` is null over water. */
-export interface World { ground(x: number, z: number, like: number): number | null; hit(x: number, z: number, h: number, y: number): Touch | null; /** Breaks a thing the car hit at this velocity; `into` is the speed straight into it. */ smash?(t: Touch, vx: number, vz: number, into: number): void }
+export interface World { ground(x: number, z: number, like: number): number | null; /** The height of the street whose tarmac a place lies on, whatever the height of the car. */ street?(x: number, z: number): number; hit(x: number, z: number, h: number, y: number): Touch | null; /** Breaks a thing the car hit at this velocity; `into` is the speed straight into it. */ smash?(t: Touch, vx: number, vz: number, into: number): void }
 /** Six numbers for each solid piece: both ends of its foot, then its lowest and highest point. Both ends in one place make a post. */
 export const SIZE = 6;
 const C = 8, /** The car is taken as three circles in a row. */ RIM = .86, AT = [1.22, 0, -1.22];

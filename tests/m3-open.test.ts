@@ -31,3 +31,6 @@ describe('camera and walls', () => {
     expect(s.sight(0, 0, 1.4, 0, 8, 2.75)).toBeCloseTo(.5, 3); expect(s.sight(0, 0, 1.4, 0, -8, 2.75)).toBe(1); expect(s.sight(0, 0, 12, 0, 8, 12)).toBe(1);
   });
 });
+describe('a street above another', () => {
+  it('keeps the whole width of the car on the upper street, on either side', () => { for (const g of [1, -1]) { const w = world([]); let c!: Car; w.street = (x, z) => { const h = c.map.near(x, z, 16)[0], p = c.map.pose(0, h.s), o = (z - h.z) * p.fx - (x - h.x) * p.fz; return h.y - (o * g > 2 ? 5 : 0); }; c = start(w); c.s = 0; c.place(0, 20); let far = -9; for (let k = 0; k < 240; k++) { c.update(1 / 60, I(.5, 0, g * .3)); far = Math.max(far, c.side * g); } expect(far).toBeLessThan(1.6); } });
+});

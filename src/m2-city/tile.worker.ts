@@ -1,7 +1,7 @@
 /** Builds the geometry for one map square off the main thread. */
 import { unpackGround } from './pack';
 import { get } from './store'; import { prints } from './prints'; import { gaps } from './gaps';
-import { calm, streets, LOW, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, ramp, squeeze, tunnel } from './tunnel'; import type { BoardFile } from './boards';
+import { calm, streets, LOW, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, ramp, squeeze, tunnel, lanesIn, DOUBLE } from './tunnel'; import type { BoardFile } from './boards';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads, loadSpans } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
@@ -296,9 +296,10 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
     // Markings that the data supports: a divider between opposite directions, recorded lanes, direction arrows and no-stopping lines.
     if (D && E.st === 1) continue; const trim = Math.min(E.len * .3, h + 1.5);
     if (!E.ow && E.len > 12) line(r, 0, .14, WHITE, trim, E.len - trim, 2, 4);
-    if (E.ln && E.len > 15) { const lw = E.w / E.ln, per = E.ow ? E.ln : 0; for (let k = 1; k < per; k++) line(r, -h + lw * k, .12, WHITE, trim, E.len - trim, 1.5, 4.5); if (!E.ow && E.ln % 2 === 0) for (let k = 1; k < E.ln; k++) if (k !== E.ln / 2) line(r, -h + lw * k, .12, WHITE, trim, E.len - trim, 1.5, 4.5); }
+    const inside = E.st === 2 && DOUBLE.has(E.id); if (inside) for (const q of lanesIn(E.id, E.ln!, E.w)) if (q.solid) line(r, q.o, q.w, WHITE); else line(r, q.o, q.w, WHITE, trim, E.len - trim, 1.5, 4.5);
+    if (!inside && E.ln && E.len > 15) { const lw = E.w / E.ln, per = E.ow ? E.ln : 0; for (let k = 1; k < per; k++) line(r, -h + lw * k, .12, WHITE, trim, E.len - trim, 1.5, 4.5); if (!E.ow && E.ln % 2 === 0) for (let k = 1; k < E.ln; k++) if (k !== E.ln / 2) line(r, -h + lw * k, .12, WHITE, trim, E.len - trim, 1.5, 4.5); }
     for (const q of map.nsrOf.get(e) ?? []) { const f = Math.max(q.f, Math.min(h, E.len * .2)), t = Math.min(q.t, E.len - Math.min(h, E.len * .2)); line(r, (h - .35) * q.s, .11, YELLOW, f, t); if (q.tz === 1) line(r, (h - .62) * q.s, .11, YELLOW, f, t); }
-    if (E.len > 25) for (let S = Math.min(18, E.len / 2); S < E.len; S += 60) for (const d of E.ow ? [e * 2] : [e * 2, e * 2 + 1]) { const p = map.lanePose(d, S); if (!inT(p.x, p.z)) continue; const X = (f: number, o: number) => [p.x + p.fx * f - p.fz * o, p.y + p.slope * f + .035, p.z + p.fz * f + p.fx * o]; m.quad(X(-1.5, -.09), X(-1.5, .09), X(.6, .09), X(.6, -.09), up, WHITE); m.quad(X(.6, -.42), X(.6, .42), X(1.9, .02), X(1.9, -.02), up, WHITE); }
+    if (E.len > 25 && !inside) for (let S = Math.min(18, E.len / 2); S < E.len; S += 60) for (const d of E.ow ? [e * 2] : [e * 2, e * 2 + 1]) { const p = map.lanePose(d, S); if (!inT(p.x, p.z)) continue; const X = (f: number, o: number) => [p.x + p.fx * f - p.fz * o, p.y + p.slope * f + .035, p.z + p.fz * f + p.fx * o]; m.quad(X(-1.5, -.09), X(-1.5, .09), X(.6, .09), X(.6, -.09), up, WHITE); m.quad(X(.6, -.42), X(.6, .42), X(1.9, .02), X(1.9, -.02), up, WHITE); }
   }
   for (const v of nodeTile.get(key) ?? []) { const l = map.at[v]; if (!l.length || (D && l.every(i => map.edges[i].st === 0))) continue; const R = Math.max(...l.map(i => map.edges[i].w)) / 2, p = map.pose(map.outgoing(v)[0], 0), c = s.v(p.x, p.y - .015, p.z, 0, 1, 0, ASPHALT, p.x * .25, p.z * .25); for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; s.v(p.x + Math.cos(a) * R, p.y - .015, p.z + Math.sin(a) * R, 0, 1, 0, ASPHALT, (p.x + Math.cos(a) * R) * .25, (p.z + Math.sin(a) * R) * .25); if (k) s.i.push(c, c + k + 1, c + k); }
   }
