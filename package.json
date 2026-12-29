@@ -65,6 +65,7 @@
     "clear:build": "tsx scripts/build-clear.ts",
     "trim:build": "tsx scripts/build-trim.ts",
     "round:build": "tsx scripts/build-round.ts",
+    "plugs:build": "tsx scripts/build-plugs.ts",
     "lanecount:build": "tsx scripts/build-lanecount.ts",
     "lanes:build": "tsx scripts/build-lanes.ts",
     "curves:build": "tsx scripts/build-curves.ts",
