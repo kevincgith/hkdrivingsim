@@ -59,6 +59,7 @@
     "streets:build": "tsx scripts/build-streets.ts",
     "yellow:build": "tsx scripts/build-yellow.ts",
     "rails:build": "tsx scripts/build-rails.ts",
+    "deckrails:build": "tsx scripts/build-deckrails.ts",
     "lanecount:build": "tsx scripts/build-lanecount.ts",
     "lanes:build": "tsx scripts/build-lanes.ts",
     "curves:build": "tsx scripts/build-curves.ts",
