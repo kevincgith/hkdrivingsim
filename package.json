@@ -62,6 +62,7 @@
     "yellow:build": "tsx scripts/build-yellow.ts",
     "rails:build": "tsx scripts/build-rails.ts",
     "deckrails:build": "tsx scripts/build-deckrails.ts",
+    "kerbs:build": "tsx scripts/build-kerbs.ts",
     "clear:build": "tsx scripts/build-clear.ts",
     "trim:build": "tsx scripts/build-trim.ts",
     "round:build": "tsx scripts/build-round.ts",

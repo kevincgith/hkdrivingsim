@@ -1,0 +1,3 @@
+import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { describe, expect, it } from 'vitest'; import { nodeRoads } from '../scripts/roads-node';
+describe('the way into a ramp', () => { const map = nodeRoads(true), J = (f: string) => JSON.parse(gunzipSync(fs.readFileSync(`public/data/${f}.bin`)).toString()); map.decks = J('decks'); map.gaps = J('gaps');
+  it('has no wall across it from Java Road to North Point Interchange', () => { const e = map.edges.find(q => q.id === 26260)!; for (let s = .5; s < 9; s += .5) expect(map.gap(e.i, s, -1), `left edge at ${s} m`).toBe(true); }); });
