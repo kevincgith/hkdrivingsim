@@ -40,6 +40,7 @@
     "widen:build": "tsx scripts/build-widen.ts",
     "yards:build": "tsx scripts/build-yards.ts",
     "heights:mend": "tsx scripts/mend-heights.ts",
+    "junctions:mend": "tsx scripts/mend-junctions.ts",
     "tunnels:open": "tsx scripts/open-tunnels.ts",
     "undersea:build": "tsx scripts/build-undersea.ts",
     "tubes:build": "tsx scripts/build-tubes.ts",
