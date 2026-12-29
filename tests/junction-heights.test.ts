@@ -14,3 +14,7 @@ describe('the mouths of tunnels are clear', () => {
 describe('the bypass tunnel under Lung Wo Road', () => {
   it('is lined, not an open cutting', async () => expect(await decksAt(912, -930, 1.5, -4, 0, 'x')).toBeGreaterThan(0), 90000);
   it('has no lid of the lower bore sticking out into the taller one', async () => expect(await decksAt(876, -923, 1.5, .06, .66)).toBe(0), 90000); });
+describe('no post stands in the lanes of a tunnel mouth', () => {
+  const posts = async (key: string, x: number, z: number, r: number) => (await solids(key)).filter(s => ['lamp', 'sign'].includes(s.what) && Math.hypot(s.a[0] - x, s.a[1] - z) < r);
+  it('Cross Harbour Tunnel: both lanes are free, and the lamp stands on Hung Hing Road above', async () => { const p = await posts('3_-3', 1883.4, -1091.2, 3.5); expect(p.filter(s => s.lo < 2).map(s => s.what)).toEqual([]); expect(await decksAt(1881.7, -1093.5, .4, 6, 12, 'g')).toBeGreaterThan(0); }, 90000);
+  it('Wah Fu Road under Shek Pai Wan Road', async () => expect((await posts('-6_4', -2505.7, 2361, 2)).filter(s => s.lo < 56).map(s => s.what)).toEqual([]), 90000); });
