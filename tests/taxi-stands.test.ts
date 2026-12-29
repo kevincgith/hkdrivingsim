@@ -1,0 +1,4 @@
+import fs from 'node:fs'; import { describe, expect, it } from 'vitest'; import { tarmac } from '../scripts/tarmac';
+describe('taxi stands', () => { it('have their cabs by the kerb, not out in a lane', () => { const L = JSON.parse(fs.readFileSync('public/data/s/taxis.json', 'utf8')) as number[]; let n = 0, by = 0, off = 0;
+  for (let i = 0; i < L.length; i += 4) { const [x, z, h] = L.slice(i, i + 3); if (x < -5000 || x > 10500 || z < -2400 || z > 8500 || (z < -2100 && x < 3000)) continue; n++; const free = (g: number) => { let d = 0; while (d < 9 && tarmac(x + Math.cos(h) * d * g, z + Math.sin(h) * d * g) === true) d += .2; return d; }, d = Math.min(free(1), free(-1)); if (!d) off++; else if (d < 1.9) by++; }
+  expect(n).toBeGreaterThan(120); expect(off).toBe(0); expect(by / n).toBeGreaterThan(.93); }); });

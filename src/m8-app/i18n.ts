@@ -1,5 +1,4 @@
 import type { Name } from '../m1-data/graph';
-import type { RawNsr } from '../m1-data/types';
 import type { Turn } from '../m4-guide/guide';
 export type Lang = 'en' | 'zh';
 const T = {
@@ -24,5 +23,3 @@ export const nm = (n: Name) => (n.en || n.zh ? (lang === 'zh' ? n.zh || n.en : n
 const TURN: Record<Turn, [string, string]> = { straight: ['Go straight', '直行'], 'slight-left': ['Bear left', '靠左前行'], left: ['Turn left', '左轉'], 'sharp-left': ['Turn sharp left', '向左急轉'], 'slight-right': ['Bear right', '靠右前行'], right: ['Turn right', '右轉'], 'sharp-right': ['Turn sharp right', '向右急轉'], 'u-turn': ['Turn round', '掉頭'], 'keep-left': ['Keep left', '靠左行駛'], 'keep-right': ['Keep right', '靠右行駛'], middle: ['Keep to the middle', '走中間'] };
 export const turnText = (x: Turn) => TURN[x][lang === 'zh' ? 1 : 0];
 export const dist = (m: number) => (m >= 950 ? `${(m / 1000).toFixed(1)} ${lang === 'zh' ? '公里' : 'km'}` : `${Math.max(0, Math.round(m / 10) * 10)} ${lang === 'zh' ? '米' : 'm'}`);
-const TZ: Record<number, [string, string]> = { 1: ['24 hours', '全日 24 小時'], 2: ['8 am to 10 am and 5 pm to 7 pm', '上午 8 時至 10 時及下午 5 時至 7 時'], 3: ['7 am to 7 pm', '上午 7 時至下午 7 時'], 4: ['7 am to midnight', '上午 7 時至午夜'], 5: ['see signs for times', '時間以標誌為準'] }, DAY: Record<number, [string, string]> = { 1: ['every day', '每日'], 2: ['except Sundays and public holidays', '星期日及公眾假期除外'], 3: ['Sundays and public holidays', '星期日及公眾假期'], 4: ['see signs for days', '日期以標誌為準'] };
-export const nsrText = (n: RawNsr) => { const i = lang === 'zh' ? 1 : 0; return `${TZ[n.tz]?.[i] ?? TZ[5][i]}${i ? '，' : ', '}${DAY[n.d]?.[i] ?? DAY[4][i]}${n.r ? ` (${n.r})` : ''}`; };

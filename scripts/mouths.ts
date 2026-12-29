@@ -1,0 +1,14 @@
+/** Walls, barriers and railings that stand at an angle inside a turn with open surveyed road on both sides, at car height: what a driver would call a wall across the road. The whole width of the turn counts, not only the paths of the traffic, which can squeeze past.
+ * Pieces between two directions are left out: a central barrier belongs there. */
+import fs from 'node:fs'; import { TILE } from '../src/config/areas'; import { ISLAND, ways } from './ways'; import { tarmac } from './tarmac'; import { solids } from './tiles';
+export interface Mouth { what: string; x: number; z: number; metres: number; road: string }
+/** Steeper than this against the way of the traffic. */ const ANGLE = .25, SIDE = [-1.6, -1, -.5, .5, 1, 1.6];
+export async function mouths(): Promise<Mouth[]> { const { map: m, near } = ways() as any, [X0, Z0, X1, Z1] = ISLAND, out: [string, number, number, number, number, number, number][] = [];
+  for (let i = Math.floor(X0 / TILE); i < X1 / TILE; i++) for (let j = Math.floor(Z0 / TILE); j < Z1 / TILE; j++) { const k = `${i}_${j}`; if (!fs.existsSync(`public/data/s/${k}.bin`)) continue;
+    for (const s of await solids(k)) { const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]); if (L < .4 || !['railing', 'barrier', 'wall', 'fixed'].includes(s.what)) continue; const dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L; let run = 0, sx = 0, sz = 0, y = 0;
+      for (let q = .25; q < L; q += .5) { const x = s.a[0] + dx * q, z = s.a[1] + dz * q; if (!SIDE.every(o => tarmac(x - dz * o, z + dx * o) === true)) continue; const h = m.near(x, z, 14).find((h: any) => h.y > s.lo - 1.2 && h.y < s.hi && s.lo < h.y + 1.3); if (!h) continue; const st = m.near(x, z, 25).find((h: any) => m.edges[h.e].st === 0); if (!st || Math.abs(st.y - h.y) > .6) continue; run += .5; sx += x; sz += z; y = h.y; }
+      if (run >= .5) out.push([s.what, sx / (run * 2), sz / (run * 2), run, y, dx, dz]); } }
+  /* pieces that touch are one */ const g: { p: typeof out; m: number }[] = []; for (const o of out) { const hit = g.find(q => q.p.some(p => Math.hypot(p[1] - o[1], p[2] - o[2]) < Math.max(4, (p[3] + o[3]) / 2 + 1.5))); if (hit) { hit.p.push(o); hit.m += o[3]; } else g.push({ p: [o], m: o[3] }); }
+  const found: Mouth[] = []; for (const q of g) { const p = q.p[Math.floor(q.p.length / 2)], way = near(p[1], p[2], p[4], 3).sort((a: any, b: any) => a.off - b.off)[0], h = m.near(p[1], p[2], 14)[0]; if (!way || Math.abs(way.w.fx * p[6] - way.w.fz * p[5]) < ANGLE) continue;
+    const both = m.near(p[1], p[2], 12).filter((k: any) => m.edges[k.e].ow && Math.abs(k.y - p[4]) < 1).map((k: any) => { const a = m.pose(k.e * 2, k.s); return a.fx * p[5] + a.fz * p[6]; }); if (both.some((v: number) => v > .75) && both.some((v: number) => v < -.75)) continue;
+    found.push({ what: [...new Set(q.p.map(v => v[0]))].join('+'), x: p[1], z: p[2], metres: q.m, road: h ? m.name(h.e).en : '' }); } return found.sort((a, b) => b.metres - a.metres); }

@@ -18,6 +18,16 @@ export const SEEN: Seen[] = [
   // Island Eastern Corridor at Quarry Bay, where the traffic from the harbour crossing runs behind chevrons, and at Shau Kei Wan, satellite picture 2026 and Street View
   ...strip(15496, -1, 0, 40, 2.8), ...strip(15492, -1, 0, 78, 2.8), ...strip(15492, -1, 78, 104, 2), ...strip(15492, -1, 104, 128, 1.3), { e: 15496, side: 0, lane: 1, dash: [2, 7], from: 0, to: 40 }, { e: 15492, side: 0, lane: 1, dash: [2, 7], from: 0, to: 52 },
   ...strip(14872, -1, 100, 300, 1.2),
+  // Lane lines the survey leaves out between two stretches it has: Shek Pai Wan Road, Queen's Road East, Aldrich Bay Road (dashes as on the surveyed stretch that follows), Robinson Road's double line and the bus lane line of Hennessy Road. Street View 2024 to 2025
+  { e: 21943, side: 0, from: 6, to: 121, dash: [1, 5] }, { e: 2221, side: 0, from: 62, to: 122, dash: [1, 5] }, { e: 31746, side: 0, from: 10, to: 121, dash: [1, 5] }, { e: 162, side: 0, from: 36, to: 97, double: true }, { e: 33577, side: 0, lane: 1, from: 116, to: 204 },
+  // Fei Tsui Road, Street View June 2023: long dashes up to the building over the road, a double line after it
+  { e: 22874, side: 0, from: 30, to: 70, dash: [4, 2] }, { e: 22874, side: 0, from: 98, to: 118, double: true },
+  // Oi Shun Road's dashes, and the unbroken lane lines of Hennessy Road (by Percival Street) and Fu Yee Road, Street View 2024 to 2026
+  { e: 33276, side: 0, from: 8, to: 83, dash: [1, 5] }, { e: 1628, side: 0, from: 24, to: 98 }, { e: 32488, side: 0, from: 183, to: 280 },
+  // Victoria Park Road's short dashes and the lane dashes of the Island Eastern Corridor at Chai Wan, Street View 2024 to 2025
+  { e: 15858, side: 0, from: 20, to: 68, dash: [1, 1] }, { e: 15346, side: 0, from: 19, to: 70, dash: [6, 3] },
+  // Hennessy Road at Causeway Bay (bus lane line), Oi Shun Road under the Corridor and Repulse Bay Road, Street View 2024 to 2025
+  { e: 12777, side: 0, lane: .9, from: 6, to: 46 }, { e: 33428, side: 0, from: 30, to: 68, dash: [4, 2] }, { e: 16909, side: 0, from: 32, to: 58, dash: [1, 5] },
   // Lee Chung Yin Road, the unbroken centre line where Street View shows it
   { e: 20013, side: 0, from: 105, to: 205 },
 ];
