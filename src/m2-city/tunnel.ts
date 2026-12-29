@@ -2,7 +2,7 @@
 import type { Buf } from './tile.worker'; import type { Hit, RoadMap } from '../m1-data/graph'; import { WEDGE, wedge } from '../m1-data/wedge'; import { TERRAIN_STEP } from '../config/areas';
 /** Tunnels, by the Transport Department's road number, where Street View shows solid double white lines between the lanes, a solid white line along both edges, and no arrows. The marking data leaves out the inside of tunnels.
  * Aberdeen Tunnel; Cross Harbour Tunnel; Western and Eastern Harbour Crossings; Central-Wan Chai Bypass with its two-lane slip roads. */
-export const DOUBLE = new Set([1615, 3525, 6029, 10797, 6076, 11076, 18608, 27986, 17908, 17909, 21479, 31011, 31015, 31256, 31257, 31259, 31260, 31321, 31322, 31323, 31324]);
+export const DOUBLE = new Set([1615, 3525, 6029, 10803, 10797, 6076, 11076, 18608, 27986, 17908, 17909, 21479, 31011, 31015, 31256, 31257, 31259, 31260, 31321, 31322, 31323, 31324]);
 /** Roads that run through one tube side by side, with no wall between them (see build-tubes.ts): how many lanes this one has, and on which side of the tube the single lane lies, 1 right and -1 left. */
 export const JOINED = new Map<number, { two: boolean; on: 1 | -1 }>([[31256, { two: true, on: 1 }], [31260, { two: true, on: 1 }], [31322, { two: false, on: 1 }], [31324, { two: false, on: 1 }], [31323, { two: false, on: 1 }], [31259, { two: true, on: -1 }], [31321, { two: false, on: -1 }]]);
 /** Every solid or broken lane line inside a tunnel: how far right of the middle, how wide, and whether it is unbroken. Where the bypass has a fourth lane only the line beside the right-hand lane is certain to be double. */

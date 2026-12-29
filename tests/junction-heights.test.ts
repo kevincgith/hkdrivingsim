@@ -1,3 +1,5 @@
+import fs from 'node:fs'; import { gunzipSync } from 'node:zlib';
+import { DOUBLE } from '../src/m2-city/tunnel';
 import { describe, expect, it } from 'vitest'; import { nodeRoads } from '../scripts/roads-node'; import { cutWalls, decksAt, solids } from '../scripts/tiles';
 const map = nodeRoads(true), at = (id: number, s: number) => { const e = map.edges.find(e => e.id === id)!; return map.pose(e.i * 2, Math.min(s, e.len)).y; };
 describe('junctions lie at their surveyed height', () => {
@@ -18,3 +20,8 @@ describe('no post stands in the lanes of a tunnel mouth', () => {
   const posts = async (key: string, x: number, z: number, r: number) => (await solids(key)).filter(s => ['lamp', 'sign'].includes(s.what) && Math.hypot(s.a[0] - x, s.a[1] - z) < r);
   it('Cross Harbour Tunnel: both lanes are free, and the lamp stands on Hung Hing Road above', async () => { const p = await posts('3_-3', 1883.4, -1091.2, 3.5); expect(p.filter(s => s.lo < 2).map(s => s.what)).toEqual([]); expect(await decksAt(1881.7, -1093.5, .4, 6, 12, 'g')).toBeGreaterThan(0); }, 90000);
   it('Wah Fu Road under Shek Pai Wan Road', async () => expect((await posts('-6_4', -2505.7, 2361, 2)).filter(s => s.lo < 56).map(s => s.what)).toEqual([]), 90000); });
+describe('lanes go round islands, not over them', () => {
+  const by = (id: number) => { const m = nodeRoads(true), e = m.edges.find(e => e.id === id)!; return { m, e, at: (s: number) => m.span(e.i * 2, s) }; };
+  it('Shau Kei Wan Main Street East has one lane beside the island with the tree', () => { const { e, at } = by(28343); expect(e.ln).toBe(1); for (const s of [30, 36, 42]) { const [a, b] = at(s); expect(a).toBeGreaterThan(-2.6); expect(b).toBeLessThan(1.6); } });
+  it('Arbuthnot Road passes the railed island at Wyndham Street on both sides', () => { const { at } = by(1792); for (const s of [12, 15, 18]) { const [a, b] = at(s), w = (b - a) / 4; expect(a + w).toBeLessThan(-3); expect(a + 3 * w).toBeGreaterThan(1.6); } });
+  it('the Cross Harbour Tunnel has a double solid line from its mouth on, and for the last metres before it', () => { expect(DOUBLE.has(10803)).toBe(true); const m = nodeRoads(true), e = m.edges.find(e => e.id === 2402)!, D = JSON.parse(gunzipSync(fs.readFileSync('public/data/s/3_-3.bin')).toString()), near = (s: number) => { const p = m.pose(e.i * 2, s), [l, r] = m.span(e.i * 2, s), o = (l + r) / 2, x = (p.x - p.fz * o - 1500) * 100, z = (p.z + p.fx * o + 1500) * 100; return D.lines.filter((l: any[]) => { let a = 0, b = 0, hit = false; for (let i = 0; i < l[5].length; i += 2) { a += l[5][i]; b += l[5][i + 1]; if (Math.hypot(a - x, b - z) < 130) hit = true; } return hit; }); }; for (const s of [80, 86, 92]) { const l = near(s); expect(l.length).toBe(1); expect(l[0][3]).toBe(0); expect(l[0][2]).toBeGreaterThan(.2); } }); });
