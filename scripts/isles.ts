@@ -1,0 +1,12 @@
+/** The surveyed traffic islands of Hong Kong Island that stand in a road, from isles:build: outline, area and middle, looked up by place. */
+import fs from 'node:fs'; import { inRing } from '../src/config/geo';
+export type P = [number, number]; export type Isle = { l: P[]; /** Points every 40 cm along the kerb. */ rim: P[]; A: number; c: P };
+const F = 'data/raw/cache/isles.json', C = 10, grid = new Map<string, Set<Isle>>(), had = new Set<string>(); export const isles: Isle[] = [];
+if (fs.existsSync(F)) for (const [x, z, A, ...r] of JSON.parse(fs.readFileSync(F, 'utf8')) as number[][]) { const k = `${Math.round(x)}_${Math.round(z)}_${A}`; if (had.has(k)) continue; /* one on the border of two squares is listed twice */ had.add(k); const l: P[] = []; for (let i = 0; i < r.length; i += 2) l.push([r[i], r[i + 1]]);
+  const rim = l.flatMap((a, i): P[] => { const b = l[(i + 1) % l.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .4)); return Array.from({ length: n }, (_, j) => [a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]); }), q = { l, rim, A, c: [x, z] as P }; isles.push(q); for (const p of rim) { const g = `${Math.floor(p[0] / C)}_${Math.floor(p[1] / C)}`; (grid.get(g) ?? grid.set(g, new Set()).get(g)!).add(q); } }
+/** Islands with some of their kerb within about r metres. */
+export const islesBy = (x: number, z: number, r: number): Set<Isle> => { const o = new Set<Isle>(); for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const q of grid.get(`${i}_${j}`) ?? []) o.add(q); return o; };
+/** Metres from a place to an island; 0 on it. */
+export const offIsle = (q: Isle, x: number, z: number) => (inRing(x, z, q.l) ? 0 : q.rim.reduce((m, p) => Math.min(m, Math.hypot(p[0] - x, p[1] - z)), 1e9));
+/** A place on a small island as near as may be to the one given, a little in from the kerb. */
+export const onIsle = (q: Isle, x: number, z: number): P => { const inner = (u: number, v: number) => inRing(u, v, q.l) && q.rim.every(p => Math.hypot(p[0] - u, p[1] - v) > .3); if (inner(x, z)) return [x, z]; let best: P = q.c, m = 1e9; const X = q.l.map(p => p[0]), Z = q.l.map(p => p[1]); for (let u = Math.min(...X); u < Math.max(...X); u += .15) for (let v = Math.min(...Z); v < Math.max(...Z); v += .15) { const d = Math.hypot(u - x, v - z); if (d < m && inner(u, v)) { m = d; best = [u, v]; } } return best; };

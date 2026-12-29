@@ -1,4 +1,5 @@
 import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { describe, expect, it } from 'vitest'; import { map } from './data'; import { TILE } from '../src/config/areas'; import { inRing } from '../src/config/geo';
+import { tarmac } from '../scripts/tarmac';
 describe('real streets', () => {
   it('every square with a road above ground has its streets', () => {
     const have = new Set<string>(JSON.parse(fs.readFileSync('public/data/s/index.json', 'utf8'))), want = new Set<string>(); for (const e of map.edges) if (e.st !== 2) for (let i = 0; i < e.pts.length; i += 3) want.add(`${Math.floor(e.pts[i] / TILE)}_${Math.floor(e.pts[i + 2] / TILE)}`);
@@ -52,13 +53,21 @@ describe('real streets', () => {
     expect(here.filter(l => l[0] === 1 && l[1] === 1 && Math.abs(l[2] - .6) < .01).length).toBeGreaterThan(7);
   });
   it('car parks lie on tarmac, clear of the road, pavement and islands', () => {
-    // Shek O, Tai Long Wan, Stanley and Tai Tam Road.
+    // Shek O, Tai Long Wan and Stanley. On Tai Tam Road the bus bays are part of the surveyed road, see the next test, so little is left there to fill in.
     for (const k of ['17_9', '16_6', '10_11', '12_8']) {
       const D = JSON.parse(gunzipSync(fs.readFileSync(`public/data/s/${k}.bin`)).toString()), un = (l: number[]) => { const o: [number, number][] = []; let a = 0, b = 0; for (let i = 0; i < l.length; i += 2) o.push([(a += l[i]) / 100, (b += l[i + 1]) / 100]); return o; };
       const inside = (g: number[][][]) => { const s = g.map(p => p.map(un)); return (x: number, z: number) => s.some(r => inRing(x, z, r[0]) && !r.slice(1).some(h => inRing(x, z, h))); }, lot = inside(D.lot ?? []), road = inside(D.road), others = inside([...D.walk, ...D.med, ...D.strip]);
       let area = 0, both = 0, paint = 0, bare = 0; for (let x = 1; x < 500; x += 2) for (let z = 1; z < 500; z += 2) if (lot(x, z)) { area += 4; if (road(x, z) || others(x, z)) both += 4; }
       for (const l of D.lines) if (l[0] === 0 && l[1] === 0) { const p = un(l[5]); for (let i = 1; i < p.length; i++) { const x = (p[i][0] + p[i - 1][0]) / 2, z = (p[i][1] + p[i - 1][1]) / 2, d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); paint += d; if (!lot(x, z) && !road(x, z)) bare += d; } }
-      expect(area, k).toBeGreaterThan(300); expect(both, k).toBe(0); expect(bare / paint, k).toBeLessThan(.1);
+      if (k !== '12_8') expect(area, k).toBeGreaterThan(300); expect(both, k).toBe(0); expect(bare / paint, k).toBeLessThan(.1);
     }
+  });
+  it('refuges and islands of the survey stand in the road, with road beside them', () => {
+    // Harbour Road, Lockhart Road (both seen on Street View), Siu Sai Wan Road (satellite), and by the survey the pillar island of Hoi Yu Street, a roundabout at Stanley, Drake Street, Fleming Road.
+    for (const [x, z, a, b] of [[986, -754, 988.5, -754], [1555.3, -615.9, 1554, -620], [8484.3, 913, 8482, 916], [4702, -2028, 4702, -2032.5], [4365.5, 5971.5, 4364, 5982], [-109, -679, -116.5, -676.5]]) { expect(tarmac(x, z), `island ${x},${z}`).toBe(false); expect(tarmac(a, b), `road ${a},${b}`).toBe(true); }
+  });
+  it('roads whose centre line runs along a traffic island keep both sides', () => {
+    // Both sides of Ap Lei Chau Drive, Des Voeux Road West by Hill Road, the west side of the roundabout on Nam Fung Path, the bus bays of Tai Tam Road, Hoi Yu Street under the Corridor.
+    for (const [x, z] of [[-712, 3362], [-712, 3374], [-3066, -1466], [-3053, -1447], [1345, 2428], [1340, 2424], [6007, 4239], [6023, 4249], [4683.7, -2029.5]]) expect(tarmac(x, z), `${x},${z}`).toBe(true);
   });
 });
