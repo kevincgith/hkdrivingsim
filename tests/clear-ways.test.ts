@@ -1,0 +1,8 @@
+import { describe, expect, it } from 'vitest'; import { ways } from '../scripts/ways'; import { solids } from '../scripts/tiles';
+/** Every lane and every permitted turn is driven along the path of the traffic; nothing solid may stand in it. */
+describe('nothing stands where cars drive', () => { const W = ways();
+  /** Metres from the middle of the nearest way to anything solid near a place. */ const nearest = async (key: string, x: number, z: number, r: number) => { let m = 9; for (const s of await solids(key)) { const n = Math.max(1, Math.ceil(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / .4)); for (let i = 0; i <= n; i++) { const u = s.a[0] + (s.b[0] - s.a[0]) * i / n, v = s.a[1] + (s.b[1] - s.a[1]) * i / n; if (Math.hypot(u - x, v - z) > r) continue; for (const { w, off } of W.near(u, v, s.lo, .9, 6)) if (s.hi > w.y + .3 && s.lo < w.y + 1.3) m = Math.min(m, off); } } return m; };
+  it('the left turn from Java Road to the Corridor is open', async () => expect(await nearest('8_-5', 4164, -2124, 16)).toBeGreaterThan(.8));
+  it('the ramp from King\'s Road to the Corridor is open', async () => expect(await nearest('8_-5', 4251, -2013, 12)).toBeGreaterThan(.8));
+  it('no traffic light, sign or lamp stands in a lane at North Point, Causeway Bay, Wan Chai and Central', async () => { const bad: string[] = []; for (const k of ['7_-4', '8_-4', '8_-5', '4_-2', '4_-1', '3_-1', '2_-1', '1_-1', '-1_-2', '-2_-2', '-2_-3']) for (const s of await solids(k)) if (['signal', 'sign', 'lamp', 'stop pole'].includes(s.what) && W.near(s.a[0], s.a[1], s.lo, .6, 1.5).length) bad.push(`${s.what} ${s.a.map(v => v.toFixed(0))}`); expect(bad).toEqual([]); });
+});

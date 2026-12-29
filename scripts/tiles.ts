@@ -1,0 +1,8 @@
+/** Builds squares of the city outside the browser with the game's own worker, to see what really stands where. */
+import fs from 'node:fs'; import { TILE } from '../src/config/areas';
+const g: any = globalThis, KIND = ['railing', 'barrier', 'steel bollard', 'stone bollard', 'sign', 'lamp', 'signal', 'stop pole', 'direction sign']; let last: any, ready: Promise<void> | null = null;
+const start = async () => { g.self = g; g.fetch = async (u: any) => { const f = String(u.url ?? u).split('?')[0]; return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response(null, { status: 404 }); }; g.postMessage = (m: any) => { last = m; }; await import('../src/m2-city/tile.worker.ts'); await g.onmessage({ data: { init: 'public/data/' } }); };
+/** A solid thing: a line on the ground, from which height to which, and what it is. */
+export type Solid = { a: [number, number]; b: [number, number]; lo: number; hi: number; what: string };
+export async function solids(key: string): Promise<Solid[]> { await (ready ??= start()); last = null; await g.onmessage({ data: { key } }); if (!last || last.error) throw new Error(`${key}: ${last?.error ?? 'nothing came back'}`); const kind = new Map<number, string>(), b = last.brk, s = last.solid, o: Solid[] = []; for (let q = 0; q < b.length; q += 8 + b[q + 7] * 3) for (let i = b[q + 4]; i < b[q + 5]; i++) kind.set(i, KIND[b[q]] ?? 'thing'); for (let q = 0; q < s.length; q += 6) o.push({ a: [s[q], s[q + 1]], b: [s[q + 2], s[q + 3]], lo: s[q + 4], hi: s[q + 5], what: kind.get(q / 6) ?? 'wall' }); return o; }
+export const keyOf = (x: number, z: number) => `${Math.floor(x / TILE)}_${Math.floor(z / TILE)}`;

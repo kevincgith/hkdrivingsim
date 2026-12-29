@@ -7,7 +7,7 @@ import { t } from './m8-app/i18n';
 const parts = Promise.all([import('./m3-car/engine'), import('./m3-car/controls'), import('./m4-guide/signs')]); parts.catch(() => {});
 const base = `${import.meta.env.BASE_URL}data/`;
 try {
-  const [map, spans, decks] = await Promise.all([loadRoads(base + 'roads.bin'), ...['lanes', 'decks'].map(f => loadSpans(`${base}${f}.bin`).catch(() => ({})))]); map.spans = spans; map.decks = decks;
+  const [map, spans, decks, gaps] = await Promise.all([loadRoads(base + 'roads.bin'), ...['lanes', 'decks', 'gaps'].map(f => loadSpans(`${base}${f}.bin`).catch(() => ({})))]); map.spans = spans; map.decks = decks; map.gaps = gaps;
   const app = new App(map, async () => { const [{ Engine }, { Controls }, { Labels }] = await parts; return [new Engine(document.querySelector<HTMLCanvasElement>('#world')!, map, base), new Controls(document.body), new Labels(map)]; });
   (window as any).sim = app;
   // Straight into the city. The menu holds the routes, tricky spots and quiz.
