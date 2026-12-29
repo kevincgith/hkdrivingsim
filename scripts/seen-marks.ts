@@ -28,6 +28,8 @@ export const SEEN: Seen[] = [
   { e: 15858, side: 0, from: 20, to: 68, dash: [1, 1] }, { e: 15346, side: 0, from: 19, to: 70, dash: [6, 3] },
   // Hennessy Road at Causeway Bay (bus lane line), Oi Shun Road under the Corridor and Repulse Bay Road, Street View 2024 to 2025
   { e: 12777, side: 0, lane: .9, from: 6, to: 46 }, { e: 33428, side: 0, from: 30, to: 68, dash: [4, 2] }, { e: 16909, side: 0, from: 32, to: 58, dash: [1, 5] },
+  // Hoi Yu Street and Oi Kan Road, Street View; the lengths of the dashes are read off the picture
+  { e: 34698, side: 0, from: 424, to: 516, dash: [3, 5] }, { e: 34560, side: 0, from: 99, to: 151, dash: [4, 2] },
   // Lee Chung Yin Road, the unbroken centre line where Street View shows it
   { e: 20013, side: 0, from: 105, to: 205 },
 ];
