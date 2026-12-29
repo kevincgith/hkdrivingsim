@@ -11,3 +11,6 @@ describe('the mouths of tunnels are clear', () => {
   it('no ground pokes through the lining of the slip road into the bypass at Victoria Park', async () => expect(await decksAt(2438.3, -1111.7, .5, 0, 2, 't')).toBe(0), 90000);
   it('no paving hangs between the two bores of the bypass, nor stands on end at Man Cheung Street', async () => { expect(await decksAt(-640.8, -1416.7, 1.5, -2.5, -.5, 'w')).toBe(0); expect(await decksAt(-770.1, -1300.4, .8, 0, 2, 'w')).toBe(0); }, 90000);
   it('the walls of both cuttings are still there', async () => { expect(await decksAt(-768.6, -1299, 1.5, -4, 6, 'c')).toBeGreaterThan(0); expect((await cutWalls('-5_-4')).filter(w => Math.hypot(w[0] + 2203.4, w[1] + 1707.7) < 3).length).toBeGreaterThan(0); }, 90000); });
+describe('the bypass tunnel under Lung Wo Road', () => {
+  it('is lined, not an open cutting', async () => expect(await decksAt(912, -930, 1.5, -4, 0, 'x')).toBeGreaterThan(0), 90000);
+  it('has no lid of the lower bore sticking out into the taller one', async () => expect(await decksAt(876, -923, 1.5, .06, .66)).toBe(0), 90000); });

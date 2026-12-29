@@ -1,7 +1,7 @@
 /** Builds the geometry for one map square off the main thread. */
 import { unpackGround } from './pack';
 import { get } from './store'; import { prints } from './prints'; import { gaps } from './gaps';
-import { BYPASS } from '../m1-data/wedge'; import { calm, streets, LOW, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, unpave, spikes, upright, nearTunnel, ramp, squeeze, tunnel, lanesIn, DOUBLE } from './tunnel'; import type { BoardFile } from './boards';
+import { BYPASS } from '../m1-data/wedge'; import { calm, streets, LOW, type Atlas, type Shape, type StreetFile } from './streets'; import { dig, hill, sweep, unpave, spikes, upright, nearTunnel, brim, ramp, squeeze, tunnel, lanesIn, DOUBLE } from './tunnel'; import type { BoardFile } from './boards';
 import { ShapeUtils, Vector2 } from 'three';
 import { RoadMap, loadRoads, loadSpans } from '../m1-data/graph';
 import { TILE, TERRAIN_STEP } from '../config/areas';
@@ -299,7 +299,7 @@ function roads(key: string, tx: number, tz: number, hs: Int16Array, cv: Uint8Arr
         // The tunnel itself is built above. Where the height model has a hole, a lid keeps the sky out.
         const H = 5.4;
         if ([[mx, mz], [a.x, a.z], [b.x, b.z], [a.x + a.rx * (h + 3), a.z + a.rz * (h + 3)], [a.x - a.rx * (h + 3), a.z - a.rz * (h + 3)]].some(p => isNaN(ground(p[0], p[1])))) if (!(ground(mx, mz) < my + 1.5) && !ramp(map, mx, my, mz, h)) { const open = (v: number) => map.at[v].some(o => map.edges[o].st !== 2), n = Math.max(1, Math.ceil((b.s - a.s) / 5)), mix = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t, s: a.s + (b.s - a.s) * t });
-          for (let k = 0; k < n; k++) { const c = mix(k / n), d = mix((k + 1) / n), y0 = H + .08 - squeeze(map, c, h), y1 = H + .08 - squeeze(map, d, h), v = (c.s < 14 && open(E.a)) || (E.len - d.s < 14 && open(E.b)) ? .7 : 4; /* near a mouth the lid stays behind its frame */ s.quad(at(c, -h - v, y0), at(c, h + v, y0), at(d, h + v, y1), at(d, -h - v, y1), up, DECK); } }
+          for (let k = 0; k < n; k++) { const c = mix(k / n), d = mix((k + 1) / n), c0 = squeeze(map, c, h), c1 = squeeze(map, d, h), y0 = H + .08 - c0, y1 = H + .08 - c1, v = (c.s < 14 && open(E.a)) || (E.len - d.s < 14 && open(E.b)) ? .7 : 4; /* near a mouth the lid stays behind its frame */ const out = (p: Pt, s: number, g: number) => (brim(map, e, p, s, g)?.o ?? h + v) * g; s.quad(at(c, out(c, c0, -1), y0), at(c, out(c, c0, 1), y0), at(d, out(d, c1, 1), y1), at(d, out(d, c1, -1), y1), up, DECK); } }
       }
       void mx; void my; void mz;
     }
