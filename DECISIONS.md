@@ -385,3 +385,9 @@ Checked and left alone: the step of 1.3 to 2.5 m between the two carriageways at
    - *Pillars* stood partly on the road below. Each slides up to 10 m along the bridge to a free place, or is left out.
    - *Quarry Bay*: chevrons read off a satellite picture had been painted over surveyed ones. They are gone, no bar is painted over a surveyed one any more, and the line between the first two lanes is a double one.
    `midgaps:build` does all this for the decks and is run after `mids:build` and `clear:build`. New checks in `tests/edge-lines.test.ts`.
+364. **Raised roads side by side, noise walls and coloured rails.** Places first judged from blurry Street View were photographed again, sharp, and compared with the game.
+   - *Two decks that touch* differed by up to a metre in height, and one looked into the hollow between them. Each now bends over its last 2.4 m to meet the other halfway, and the paint and the car follow (`brim` and `rise` in `graph.ts`). Halfway is a guess; the true heights are not published this finely. Two carriageways that overlapped now meet at the wall between them.
+   - *A side wall* had been left out where the wall between the directions stood on a deck at another height. It is back.
+   - *Noise walls* stand at Causeway Bay, North Point and Quarry Bay. Where they stand is measured in the Lands Department's models, and kept on the barrier where the model runs inside the surveyed edge line. Their kinds and colours are from Street View; the distance between the posts, 3 or 4 m, is a guess.
+   - *Rails* of the Canal Road Flyover are green with a cream one in the middle, and those of the Wong Nai Chung Gap Flyover green. The exact shades and the length of the grey panels on three slip roads are judged by eye.
+   - *Bars* of the hatching at Causeway Bay were surveyed 1 m wide; they are 0.3 m in the photos.
