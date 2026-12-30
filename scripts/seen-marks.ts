@@ -19,6 +19,7 @@ export interface Seen { e: number; side: -1 | 0 | 1; from: number; to: number; h
   { say: 'KOWLOON|九龍', tall: 1.7, e: 33359, s: 96.7, o: 4.2 },
   { say: 'QUEENSWAY|金鐘道', most: 3.2, tall: 1.6, e: 24224, s: 57.7, o: -4.3 },
   { say: 'COTTON|TREE|DRIVE|紅棉路', most: 3.2, tall: 1.6, e: 24224, s: 57.7, o: -0.5 },
+  { say: 'CEN|TRAL|中環', tall: 1.9, e: 24282, s: 217.2, o: 1.5 },
   { say: 'ABER|DEEN|香港|仔', tall: 1.8, e: 785, s: 232.3, o: -6.0 },
   { say: 'TIN|WAN|田灣|POK|FU|LAM|薄扶|林', tall: 1.8, e: 785, s: 240.2, o: -2.6 },
   { say: 'TIN|WAN|田灣|POK|FU|LAM|薄扶|林', tall: 1.8, e: 785, s: 240.5, o: 1.0 },
