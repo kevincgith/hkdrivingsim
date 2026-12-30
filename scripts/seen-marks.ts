@@ -1,10 +1,72 @@
 /** Road markings that satellite pictures or Street View show but the government's marking data leaves out. Each was looked at by eye; places along a road are in metres from its start and good to a few metres.
  * line: a solid white edge line on the left (-1) or right (1) of the road's lanes, or (0) between its two lanes, or after the lane whose number is given. dash: metres painted and left blank. double: two solid lines side by side, as down the middle of a two-way road. instead: takes the place of the surveyed line there, which is out of date. out: the line lies this far outside the lanes. chevron: arrowheads pointing back at the traffic, from that side of the lanes outwards, as wide as given. hatch: white diagonal bars from that side of the lanes to the lanes of the next road, or as wide as given. */
 export interface Seen { e: number; side: -1 | 0 | 1; from: number; to: number; hatch?: boolean; wide?: number; lane?: number; dash?: [number, number]; out?: number; chevron?: boolean; double?: boolean; instead?: boolean; shift?: number; ladder?: number; path?: [number, number][]; zone?: [[number, number][], [number, number][]]; gap?: number; /** carries on a line that the survey breaks off, right up to it */ on?: boolean; /** a yellow line by the kerb, .1 m wide */ yellow?: boolean; /** bars of a zone reach forward to its right line, by half their width */ lean?: boolean }
-/** Words on the road from the drawings' own set of markings: far end at s metres along the road, middle o metres right of its line. */ export const WORDS: { sym: string; e: number; s: number; o: number }[] = [
+/** Words on the road from the drawings' own set of markings: far end at s metres along the road, middle o metres right of its line. */ export const WORDS: { /** a marking of the drawings, or */ sym?: string; /** the rows of a word they lack, far end first, with | between them */ say?: string; /** its greatest width and the height of its English letters, metres */ most?: number; tall?: number; e: number; s: number; o: number; /** read by traffic going the other way */ back?: 1 }[] = [
   /* Yee Wo Street, the bus stop by Hysan Place (Street View January 2024). A third set may stand further on, out of sight there. */ { sym: '1047', e: 1352, s: 53.5, o: -3.6 }, { sym: '1047', e: 1352, s: 68, o: -3.55 },
   /* Hau Tak Lane, by the car park door (Street View January 2024) */ { sym: '1140', e: 34171, s: 87, o: .2 },
   /* Praya, Kennedy Town, the bus stop by the swimming pool (Street View February 2024) */ { sym: '1047', e: 34634, s: 76, o: -5.8 }, { sym: '1047', e: 34634, s: 89.5, o: -5.8 },
+  /* Bus stops, Street View photos laid flat (entry 367); only the sets that could be read */ { sym: '1047', e: 1271, s: 81.2, o: -5.0 }, { sym: '1047', e: 1271, s: 98.4, o: -5.0 }, { sym: '1047', e: 12777, s: 65.5, o: -3.2 }, { sym: '1047', e: 12777, s: 77.7, o: -3.2 }, { sym: '1047', e: 33577, s: 51.8, o: -5.5 }, { sym: '1047', e: 33577, s: 63.9, o: -5.5 }, { sym: '1047', e: 33577, s: 75.7, o: -5.4 }, { sym: '1047', e: 33577, s: 256.9, o: -5.7 }, { sym: '1047', e: 33577, s: 244.9, o: -5.4 }, { sym: '1047', e: 22183, s: 73.1, o: -5.4 }, { sym: '1047', e: 20384, s: 30.7, o: -3.8 }, { sym: '1033', e: 3629, s: 63.8, o: -4.4 }, { sym: '1141', e: 34559, s: 206.9, o: -2.1 }, { sym: '1141', e: 34559, s: 245.0, o: -2.1 }, { sym: '1047', e: 20449, s: 85.1, o: -1.4 }, { sym: '1047', e: 20449, s: 73.6, o: -1.3 }, { sym: '1141', e: 20821, s: 33.7, o: 2.4, back: 1 }, { sym: '1141', e: 33755, s: 141.3, o: -2.6 }, { sym: '1141', e: 1435, s: 68.9, o: -0.1 }, { sym: '1141', e: 2017, s: 20.3, o: -1.6 }, { sym: '1047', e: 33783, s: 119.0, o: -5.6 },
+  { sym: '1047', e: 3050, s: 66.3, o: -6.1 }, { sym: '1047', e: 19153, s: 398.3, o: 8.6, back: 1 }, { sym: '1047', e: 26036, s: 58.9, o: -3.6 }, { sym: '1047', e: 26036, s: 71.9, o: -4.7 }, { sym: '1047', e: 3181, s: 140.9, o: -7.1 }, { sym: '1047', e: 21470, s: 27.8, o: 6.5, back: 1 }, { sym: '1047', e: 29366, s: 164.4, o: -1.4 }, { sym: '1047', e: 1246, s: 40.3, o: -0.1 }, { sym: '1047', e: 4141, s: 122.8, o: -1.3 }, { sym: '1047', e: 4141, s: 44.4, o: 4.9, back: 1 }, { sym: '1047', e: 14072, s: 63.6, o: -4.9 }, { sym: '1047', e: 22181, s: 24.4, o: -5.1 }, { sym: '1047', e: 1741, s: 48.9, o: -3.7 }, { sym: '1047', e: 1514, s: 70.9, o: -0.5 }, { sym: '1047', e: 1514, s: 85.1, o: -0.8 }, { sym: '1047', e: 1514, s: 99.5, o: -0.6 }, { sym: '1047', e: 2501, s: 181.2, o: 4.8, back: 1 }, { sym: '1047', e: 25959, s: 36.1, o: -6.3 }, { sym: '1047', e: 1514, s: 114, o: -.6 },
+  { sym: '1047', e: 32569, s: 39.8, o: -6.1 }, { sym: '1047', e: 14895, s: 53.6, o: -3.3 }, { sym: '1047', e: 14663, s: 93.9, o: -1.5 }, { sym: '1047', e: 1633, s: 42.8, o: -2.6 }, { sym: '1047', e: 25416, s: 48.9, o: -2.0 }, { sym: '1047', e: 22621, s: 393.4, o: -2.2 }, { sym: '1047', e: 22620, s: 278.0, o: -0.9 }, { sym: '1047', e: 22620, s: 291.1, o: -0.6 }, { sym: '1047', e: 12433, s: 24.5, o: -3.5 }, { sym: '1047', e: 12433, s: 38.6, o: -3.7 }, { sym: '1047', e: 52, s: 40.8, o: -10.3 }, { sym: '1047', e: 22235, s: 44.1, o: -2.5 }, { sym: '1047', e: 32952, s: 136.0, o: 6.5, back: 1 }, { sym: '1047', e: 653, s: 70.1, o: -2.9 }, { sym: '1047', e: 653, s: 82.8, o: -2.7 }, { sym: '1047', e: 1841, s: 29.0, o: -3.6 }, { sym: '1047', e: 26302, s: 63.4, o: -2.9 }, { sym: '1047', e: 26302, s: 75.6, o: -2.7 }, { sym: '1047', e: 22182, s: 38.2, o: -3.8 }, { sym: '1047', e: 34466, s: 15.5, o: -3.5 }, { sym: '1047', e: 34466, s: 27.9, o: -3.6 }, { sym: '1047', e: 11734, s: 866.0, o: 5.2, back: 1 }, { sym: '1047', e: 3062, s: 136.7, o: -2.0 }, { sym: '1047', e: 1972, s: 35.9, o: -4.5 }, { sym: '1047', e: 1972, s: 48.0, o: -4.4 }, { sym: '1047', e: 1549, s: 36.4, o: -0.2 }, { sym: '1047', e: 25621, s: 49.8, o: -5.8 }, { sym: '1047', e: 365, s: 158.9, o: -6.9 }, { sym: '1047', e: 1487, s: 84.1, o: 4.2, back: 1 }, { sym: '1047', e: 1487, s: 71.0, o: 4.2, back: 1 }, { sym: '1047', e: 1487, s: 92.0, o: -5.8 }, { sym: '1047', e: 3103, s: 31.4, o: -2.5 }, { sym: '1047', e: 2864, s: 62.8, o: -4.9 },
+  /* Where the lanes lead, painted in them, read from the same photos (entry 369) */
+  { say: 'WAN|CHAI|(N)|灣仔|(北)', tall: 2.7, e: 17841, s: 35, o: -3.3 },
+  { say: 'KOW|LOON|(W)|九龍|(西)', tall: 2.7, e: 17841, s: 35.1, o: 0.5 },
+  { say: 'KOW|LOON|(W)|九龍|(西)', tall: 2.7, e: 17841, s: 35.9, o: 4.3 },
+  { say: 'KOWLOON(E)|九龍(東)', most: 3.2, tall: 1.6, e: 12953, s: 128.4, o: 4.3 },
+  { say: 'KOWLOON(E)|九龍(東)', most: 3.2, tall: 1.6, e: 12953, s: 128.5, o: 7.9 },
+  { say: 'KOWLOON|九龍', tall: 1.7, e: 33359, s: 96.8, o: -3 },
+  { say: 'KOWLOON|九龍', tall: 1.7, e: 33359, s: 96.7, o: 0.5 },
+  { say: 'KOWLOON|九龍', tall: 1.7, e: 33359, s: 96.7, o: 4.2 },
+  { say: 'QUEENSWAY|金鐘道', most: 3.2, tall: 1.6, e: 24224, s: 57.7, o: -4.3 },
+  { say: 'COTTON|TREE|DRIVE|紅棉路', most: 3.2, tall: 1.6, e: 24224, s: 57.7, o: -0.5 },
+  { say: 'ABER|DEEN|香港|仔', tall: 1.8, e: 785, s: 232.3, o: -6.0 },
+  { say: 'TIN|WAN|田灣|POK|FU|LAM|薄扶|林', tall: 1.8, e: 785, s: 240.2, o: -2.6 },
+  { say: 'TIN|WAN|田灣|POK|FU|LAM|薄扶|林', tall: 1.8, e: 785, s: 240.5, o: 1.0 },
+  { say: 'WAN CHAI|AND|ADMIRALTY|灣仔|及|金鐘', most: 3.2, tall: 1.5, e: 26498, s: 131.7, o: 0 },
+  { say: 'KENNEDY|ROAD|堅尼|地道', e: 683, s: 56.5, o: -2.5 },
+  { say: 'MID|LEVELS|半山|區', e: 683, s: 56.8, o: 1.1 },
+  { say: 'SPRING|GARDEN|LANE|春園|街', e: 25621, s: 46.5, o: 1.8 },
+  /* Victoria Park Road, Aberdeen Praya Road, Canal Road Flyover and Cotton Tree Drive, set into the lanes as drawn */
+  { say: 'CAUSE|WAY|BAY|銅鑼灣', tall: 1.85, e: 15531, s: 202.7, o: -12.6 },
+  { say: 'HAPPY|VAL|LEY|跑馬地|CAUSE|WAY|BAY|銅鑼灣', tall: 1.85, e: 15531, s: 202.7, o: -8.7 },
+  { say: 'HAPPY|VAL|LEY|跑馬地|KOW|LOON|九龍', tall: 1.85, e: 15531, s: 202.7, o: -5 },
+  { say: 'CEN|TRAL|中區|KOW|LOON|九龍', tall: 1.85, e: 15531, s: 202.7, o: -1.5 },
+  { say: 'CEN|TRAL|中區|KOW|LOON|(W)|九龍|(西)', tall: 1.85, e: 15531, s: 202.7, o: 1.7 },
+  { say: 'HAPPY|VAL|LEY|跑馬地|CAUSE|WAY|BAY|銅鑼灣', tall: 1.85, e: 5814, s: 10.5, o: -3.8 },
+  { say: 'HAPPY|VAL|LEY|跑馬地|KOW|LOON|九龍', tall: 1.85, e: 5814, s: 10.3, o: -0.1 },
+  { say: 'CEN|TRAL|中區|KOW|LOON|九龍', tall: 1.85, e: 5814, s: 10.1, o: 3.5 },
+  { say: 'POK|FU|LAM|薄扶|林', tall: 2.9, e: 785, s: 146.3, o: -3.4 },
+  { say: 'POK|FU|LAM|薄扶|林', tall: 2.9, e: 785, s: 146.7, o: 0.2 },
+  { say: 'POK|FU|LAM|薄扶|林', tall: 2.9, e: 785, s: 146.9, o: 3.4 },
+  { say: 'ABER|DEEN|香港|仔', tall: 2.9, e: 785, s: 123.4, o: -3.2 },
+  { say: 'CENTRAL|AND|NORTH|POINT|中區|及|北角', tall: 1.6, e: 13969, s: 237, o: -0.4 },
+  { say: 'KOWLOON|九龍', most: 3, tall: 1.9, e: 11152, s: 66.3, o: 1 },
+  { say: 'LOWER|ALBERT|ROAD|下亞厘|畢道', e: 683, s: 56.9, o: 3.9 },
+  /* Harcourt Road, Canal Road Flyover southbound, Victoria Park Road, the bypass at Man Po Street and Connaught Road Central */
+  { say: 'COTTON|TREE|DRIVE|紅棉路', most: 3.2, e: 24224, s: 14.3, o: -2 },
+  { say: 'GLOUCESTER|ROAD|AND|COTTON|TREE|DRIVE|告士打道|及|紅棉路', most: 3.2, e: 24224, s: 19.4, o: 2.1 },
+  { say: 'GLOUCESTER|ROAD|AND|COTTON|TREE|DRIVE|告士打道|及|紅棉路', most: 3.2, e: 24224, s: 58.5, o: 3.2 },
+  { say: 'LEIGHTON|ROAD|禮頓道', most: 3, e: 1148, s: 213.5, o: -4.5 },
+  { say: 'HAPPY VALLEY|AND|ABERDEEN|TUNNEL|跑馬地|及|香港仔隧道', most: 3.3, tall: 1.95, e: 1148, s: 213.5, o: -0.8 },
+  { say: 'BY|PASS|繞道', tall: 1.6, e: 17697, s: 56, o: -3.7 },
+  { say: 'BY|PASS|繞道', tall: 1.6, e: 17697, s: 55.8, o: 0.3 },
+  { say: 'CAUSE|WAY|BAY|銅鑼灣|HAPPY|VALLEY|跑馬地', tall: 1.55, e: 17697, s: 56.4, o: 4.2 },
+  { say: 'KOW|LOON|(C)|九龍', tall: 1.6, e: 17697, s: 56.1, o: 8.7 },
+  { say: 'WAN|CHAI|(N)|灣仔|(北)', tall: 3, e: 15641, s: 212.5, o: -5.6 },
+  { say: 'EDINBURGH|PLACE|愛丁堡|廣場', tall: 1.75, e: 30192, s: 114.6, o: -0.7 },
+  { sym: '1141', e: 34866, s: 373.7, o: -3.7 }, { sym: '1141', e: 34866, s: 373.7, o: 0 }, { sym: '1047', e: 30192, s: 91.6, o: -2.2 },
+  /* Ap Lei Chau Bridge Road, both arms */ { sym: '1141', e: 985, s: 35.3, o: -1.2 }, { sym: '1141', e: 17200, s: 35.8, o: .3 },
+];
+/** Kerbs with double yellow lines that the road network does not list (yellow:build). side: -1 left, 1 right of the way the road runs. */ export const KERB: { e: number; side: -1 | 1; from: number; to: number }[] = [
+  /* Aberdeen Praya Road by the shops, Street View February 2024 */ { e: 29753, side: -1, from: 35, to: 110 },
+];
+/** Places where the survey has white strokes that the street does not: x, z, radius in metres. Strokes that lie wholly inside go away. */ export const GONE: [number, number, number][] = [
+  /* Nam Fung Road at South Island School: the painted island lies in the middle of the road, not by the kerb (Street View January 2024) */ [1777.5, 2166.4, 7.8],
+  /* Nam Long Shan Road at Wong Chuk Hang station: a yellow box where the survey has a striped strip (Street View February 2024) */ [194.3, 2972.3, 10],
+  /* Kennedy Road: the stop line stands further back, see STOPS */ [-134.3, -282.3, 2.2],
+];
+/** Stop lines laid flat from Street View where the survey has none, or one in the wrong place: both ends. */ export const STOPS: [[number, number], [number, number]][] = [
+  /* Kennedy Road and Robinson Road, January and February 2024 */ [[-135.5, -285.1], [-132, -284.4]], [[-1440.8, -730.8], [-1437.8, -732.5]],
 ];
 /** The offset at s of a line given by places along the road and metres right of the road line. */ export const onPath = (p: [number, number][], s: number) => { let i = 1; while (i < p.length - 1 && p[i][0] < s) i++; const [a, b] = [p[i - 1], p[i]], t = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[1] + (b[1] - a[1]) * t; };
 /** A strip whose width changes: a solid line on each side, slanting bars between them. */ const zone = (e: number, l: [number, number][], r: [number, number][]): Seen[] => { const from = l[0][0], to = l[l.length - 1][0]; return [{ e, side: 0, from, to, path: l }, { e, side: 0, from, to, path: r }, { e, side: 0, from, to, zone: [l, r] }]; };
@@ -12,6 +74,14 @@ export interface Seen { e: number; side: -1 | 0 | 1; from: number; to: number; h
 /** Two solid lines in the middle of the road with slanting bars between them. shift: metres right of the middle. ladder: metres between the two lines. */ const ladder = (e: number, from: number, to: number, wide: number): Seen[] => [{ e, side: 0, from, to, shift: -wide / 2 }, { e, side: 0, from, to, shift: wide / 2 }, { e, side: 0, from, to, ladder: wide }];
 const both = (e: number, from: number, to: number): Seen[] => [{ e, side: -1, from, to }, { e, side: 1, from, to }];
 export const SEEN: Seen[] = [
+  // Nam Fung Road at South Island School, the painted island behind the crossing, Street View January 2024, laid flat (entry 367)
+  ...zone(1704, [[18, 2.5], [36, 2.8], [44, 3.2]], [[18, 5.3], [36, 4], [44, 3.4]]),
+  // The two-way flyover by Aberdeen Praya, yellow lines at the foot of both walls, Street View July 2023
+  ...[-.1, -.32].flatMap(out => [{ e: 20760, side: -1 as const, from: 146, to: 200, yellow: true, out }, { e: 20824, side: -1 as const, from: 5, to: 58, yellow: true, out }]),
+  // Victoria Park Road past the petrol station: the yellow lines run on between the two islands, Street View January 2024
+  ...[0, .22].map(d => ({ e: 15147, side: 0 as const, from: 42, to: 60, yellow: true, path: [[42, -2.3 + d], [60, -2.6 + d]] as [number, number][] })),
+  // Island Eastern Corridor at Taikoo Shing, Street View January 2024
+  ...both(12995, 90, 200),
   // Cross Harbour Tunnel, last metres before the mouth on the Island side: a double solid line, where the survey has dashes. Street View
   { e: 2401, side: 0, from: 76, to: 94, double: true, instead: true },
   // Hong Yue Street, Oi Yin Street, Queen's Road East and the Wong Nai Chung Gap Flyover, Street View (Hong Yue Street January 2024). The dashes follow the surveyed ones on either side

@@ -47,6 +47,8 @@
     "bypass:build": "tsx scripts/build-bypass.ts",
     "bypass:paint": "tsx scripts/paint-bypass.ts",
     "tunnels:ground": "tsx scripts/open-ground.ts",
+    "dividers:build": "tsx scripts/build-dividers.ts",
+    "surfaces:build": "tsx scripts/build-surfaces.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
     "mids:build": "tsx scripts/build-mids.ts",
     "midgaps:build": "tsx scripts/build-midgaps.ts",

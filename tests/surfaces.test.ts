@@ -1,0 +1,9 @@
+import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { describe, expect, it } from 'vitest'; import { nodeRoads } from '../scripts/roads-node';
+const map = nodeRoads(true), D = JSON.parse(gunzipSync(fs.readFileSync('public/data/surfaces.bin')).toString()) as { slab: Record<number, number[]>; red: number[] }; map.slab = D.slab; map.red = new Set(D.red);
+const share = (name: string) => { let all = 0, slab = 0; for (const e of map.edges) if (e.st !== 2 && map.name(e.i).en === name) for (let s = 2; s < e.len; s += 4) { all++; if (map.concrete(e.i, s)) slab++; } expect(all, name).toBeGreaterThan(0); return slab / all; };
+describe('road surfaces', () => {
+  it('are stretches in order, on their own road and never in a tunnel', () => { for (const k in D.slab) { const l = D.slab[k], e = map.edges[+k]; expect(e.st).not.toBe(2); expect(l.length % 2).toBe(0); l.forEach((v, i) => { expect(v).toBeGreaterThanOrEqual(i ? l[i - 1] : 0); expect(v).toBeLessThanOrEqual(Math.ceil(e.len)); }); } });
+  it('match the pictures: concrete in the old streets, tarmac on the highways', () => { for (const n of ['Hennessy Road', "King's Road", 'Lockhart Road', 'Des Voeux Road Central']) expect(share(n), n).toBeGreaterThan(.5); for (const n of ['Island Eastern Corridor', 'Harcourt Road', 'Robinson Road', 'Garden Road']) expect(share(n), n).toBeLessThan(.15); });
+  it('change along a road where the pictures do', () => { expect(map.concrete(31746, 12)).toBe(true); expect(map.concrete(31746, 57)).toBe(false); /* Eastern Street: concrete at the bottom, tarmac higher up */ for (const e of [74, 2108]) expect(map.concrete(e, map.edges[e].len / 2), `${e}`).toBe(true); expect(map.concrete(1638, map.edges[1638].len / 2)).toBe(false); });
+  it('put red brick pavements only beside streets on the ground', () => { for (const e of map.red) expect(map.edges[e].st).toBe(0); expect(map.red.size).toBeGreaterThan(100); });
+});

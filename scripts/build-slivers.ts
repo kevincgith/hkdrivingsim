@@ -1,6 +1,6 @@
 /** Turns thin strips of paving that lie across a driving lane back into road. The survey draws the edging stones at entrances and old kerb lines as outlines some 25 cm wide, and streets:build
  * takes those for raised kerbs. Cars drive over these, so they are level with the road. Run after streets:build and lanes:build, before seams:build. Running it again changes nothing. Usage: npm run slivers:build */
-import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import { nodeRoads } from './roads-node'; import { TILE } from '../src/config/areas';
+import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import { nodeRoads } from './roads-node'; import { TILE } from '../src/config/areas'; import clip from 'polygon-clipping';
 type P = [number, number]; const D = 'public/data/s/', THIN = .45, m = nodeRoads(true), side = (p: P, q: P, r: P) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), meet = (a: P, b: P, c: P, d: P) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 /** Whether the middle of a lane runs over this side of a strip, and not just along it. Long strips are real dividers unless a lane crosses them squarely. */
 function crossed(a: P, b: P, long: number): boolean {
@@ -13,12 +13,23 @@ function crossed(a: P, b: P, long: number): boolean {
 const AWAY: P[] = [[7693.8, 565.8], [7687.7, 578.7], [2149.3, -358.9], [2149.8, -357.7], [2157, -363.9],
   /* islands of older layouts that stood inside yellow boxes: Hennessy Road at Fleming Road, Cyberport Road, Eastern Street North, Man Yiu Street, Des Voeux Road West (two junctions), Chung King Road */
   [1055.8, -431.2], [1046.7, -428.3], [1045.4, -440.8], [-3455.2, 1403.5], [-3447.8, 1422.8], [-3461.9, 1413.7], [-2144.8, -1705.4], [-451.6, -1287.1], [-464.9, -1300.1], [-460.9, -1290.3], [-3025.8, -1458.1], [-3173.9, -1494.5], [-1556.6, -1595.3],
+  /* inside yellow boxes seen on photos of January 2024: Lockhart Road at Fleming Road, King's Road at Healthy Street East */ [1039.42, -494.42], [1049, -495.42], [1036.11, -507.2], [4381.91, -1985.92], [4400.6, -1987.01], [4400.37, -1987.91], /* Fenwick Street at Lockhart Road */ [607.72, -485.34],
   /* Pok Fu Lam Road at Pokfield Road; the green island south of the Aberdeen Tunnel, from the days of the toll booths */ [-3366.2, -859], [1430.1, 2409.7]], away = (p: P) => AWAY.some(a => Math.hypot(a[0] - p[0], a[1] - p[1]) < .15);
 /** The divider of Caroline Hill Road was drawn on across the zebra crossing. Its railing starts south of the crossing, and so does the kerb now. */
 const TRIM: { at: P; z: number }[] = [{ at: [2141.9, -350.7], z: -344.9 }];
 const trim = (l: P[], z: number) => l.flatMap((a, i): P[] => { const b = l[(i + 1) % l.length], t = (z - a[1]) / (b[1] - a[1]); return [...(a[1] >= z ? [a] : []), ...((a[1] >= z) !== (b[1] >= z) ? [[a[0] + (b[0] - a[0]) * t, z] as P] : [])]; });
+/** Bulges of the pavement that the street does not have: inside each outline all is road. */ const OPEN: P[][] = [
+  /* Conduit Road at Castle Road, both kerbs run straight (Street View, laid flat) */ [[-1762.8, -844.1], [-1758, -840.1], [-1757.9, -838], [-1760, -837.6], [-1763.3, -841.2]], [[-1766.2, -836.2], [-1762, -834], [-1760.3, -834.9], [-1764.5, -839.3], [-1767, -838.4]],
+];
+let opened = 0; const box = (l: P[]) => [Math.min(...l.map(p => p[0])), Math.min(...l.map(p => p[1])), Math.max(...l.map(p => p[0])), Math.max(...l.map(p => p[1]))];
+/** Takes the outlines off the pavement of a square and adds them to its road. */
+function open(S: Record<string, number[][][]>, X: number, Z: number) { let any = false; const un = (v: number[]) => { let x = 0, y = 0; const l: P[] = []; for (let i = 0; i < v.length; i += 2) { x += v[i]; y += v[i + 1]; l.push([X + x / 100, Z + y / 100]); } return l; }, pack = (r: P[]) => { let u = 0, w = 0; return r.slice(0, -1).flatMap(p => { const a = Math.round((p[0] - X) * 100), b = Math.round((p[1] - Z) * 100), d = [a - u, b - w]; u = a; w = b; return d; }); };
+  for (const ring of OPEN) { const R = box(ring); if (R[2] < X || R[0] > X + TILE || R[3] < Z || R[1] > Z + TILE) continue; const meets = (it: number[][]) => { const b = box(un(it[0])); return b[0] < R[2] && b[2] > R[0] && b[1] < R[3] && b[3] > R[1]; }; let took = 0;
+    for (const k of ['walk', 'walkFill']) { if (!S[k]) continue; S[k] = S[k].flatMap(it => { if (!meets(it)) return [it]; const poly = it.map(un) as clip.Polygon, both = clip.intersection(poly, [ring]), size = both.reduce((A, p) => A + Math.abs(p[0].reduce((t, a, i) => { const b = p[0][(i + 1) % p[0].length]; return t + (a[0] - X) * (b[1] - Z) - (b[0] - X) * (a[1] - Z); }, 0)) / 2, 0); if (size < .3) return [it]; took++; return clip.difference(poly, [ring]).map(p => p.map(r => pack(r as P[]))); }); }
+    if (!took) continue; for (const k of ['road', 'roadFill']) { if (!S[k]) continue; const near = S[k].filter(meets); S[k] = [...S[k].filter(it => !near.includes(it)), ...clip.union([ring], ...near.map(it => it.map(un) as clip.Polygon)).map(p => p.map(r => pack(r as P[])))]; } opened++; any = true; }
+  return any; }
 let merged = 0, n = 0, metres = 0, squares = 0, kept = 0;
-for (const f of fs.readdirSync(D)) { const q = f.match(/^(-?\d+)_(-?\d+)\.bin$/); if (!q) continue; const S = JSON.parse(gunzipSync(fs.readFileSync(D + f)).toString()) as Record<string, number[][][]>; let changed = false;
+for (const f of fs.readdirSync(D)) { const q = f.match(/^(-?\d+)_(-?\d+)\.bin$/); if (!q) continue; const S = JSON.parse(gunzipSync(fs.readFileSync(D + f)).toString()) as Record<string, number[][][]>; let changed = open(S, +q[1] * TILE, +q[2] * TILE);
   { const r = S.rails as unknown as [number, number, number[]][], keep = r.filter(([, up, v]) => up || !away([+q[1] * TILE + v[0] / 100, +q[2] * TILE + v[1] / 100])); if (keep.length < r.length) { S.rails = keep as unknown as number[][][]; changed = true; } }
   /* a strip that carries a railing is a real kerb, wherever the lanes are thought to run */ const bars: [P, P][] = []; for (const [, up, v] of S.rails as unknown as [number, number, number[]][]) { if (up) continue; let x = 0, y = 0, last: P | null = null; for (let i = 0; i < v.length; i += 2) { x += v[i]; y += v[i + 1]; const c: P = [+q[1] * TILE + x / 100, +q[2] * TILE + y / 100]; if (last) bars.push([last, c]); last = c; } }
   const railed = (l: P[]) => l.some(([x, z]) => bars.some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < .5; }));
@@ -33,4 +44,4 @@ for (const f of fs.readdirSync(D)) { const q = f.match(/^(-?\d+)_(-?\d+)\.bin$/)
     for (const it of S[k]) for (const r of it.slice(1)) holes.push({ it, r, f: face(r) }); if (!holes.length) continue; const all = S[k].length;
     S[k] = S[k].filter(it => { if (it.length > 1) return true; const f = face(it[0]); if (f[0] > 330) return true; const h = holes.find(h => h.it !== it && Math.abs(h.f[0] - f[0]) < .05 + f[0] * .03 && Math.hypot(h.f[1] - f[1], h.f[2] - f[2]) < .5 && h.it.includes(h.r)); if (!h) return true; h.it.splice(h.it.indexOf(h.r), 1); return false; }); if (S[k].length < all) { merged += all - S[k].length; changed = true; } }
   if (changed) { squares++; fs.writeFileSync(D + f, gzipSync(JSON.stringify(S), { level: 9 })); } }
-console.log(`${n} thin strips across lanes made level, ${(metres / 1000).toFixed(1)} km in ${squares} squares; ${kept} left alone; ${merged} pieces made one with the road`);
+console.log(`${n} thin strips across lanes made level, ${(metres / 1000).toFixed(1)} km in ${squares} squares; ${kept} left alone; ${merged} pieces made one with the road; ${opened} bulges opened`);

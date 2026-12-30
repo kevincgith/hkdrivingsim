@@ -36,4 +36,9 @@ export async function redraw(syms: Record<string, Sym>) {
     syms[n] = N;
   } if (said.length) console.log('kept as drawn:', said.join(', ')); return syms;
 }
+/** Words the drawings have no marking for, such as a destination: rows from the far end to the near one. Sizes measured on Street View photos laid flat: English letters are `tall` metres, 1.45 m in town and up to 2.7 m on fast roads, Chinese ones 1.6 times that, with .3 of it between rows; no row is wider than `most`. */
+export async function say(rows: string[], most = 2.8, tall = 1.45): Promise<Sym> {
+  const N = { size: 0, p: [], i: [] } as unknown as Sym; let y = 0; for (const t of rows) { const zh = /[一-鿿]/.test(t), H = zh ? tall * 1.6 : tall, W = Math.min(most, t.length * (zh ? Math.max(1.1, tall * .55) : Math.max(.48, tall * .25))), w = Math.round(W * R), h = Math.round(H * R), top = y; fill(N, trace(await word(t, w, h), w, h), q => [q.x / w * W - W / 2, top - q.y / h * H]); y -= H + tall * .3; }
+  return N;
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { const { syms } = readRules('data/raw/tad'); const t = (s: Record<string, Sym>) => Object.values(s).reduce((q, v) => q + v.i.length / 3, 0), was = t(syms); await redraw(syms); const z = gzipSync(JSON.stringify(syms), { level: 9 }); fs.writeFileSync('public/data/s/sym.bin', z); console.log(`${Object.keys(syms).length} markings, ${was} triangles before, ${t(syms)} now, ${(z.length / 1000).toFixed(0)} kB`); }

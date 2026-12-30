@@ -22,7 +22,8 @@ export class RoadMap {
   /** Surveyed edges of raised roads, in the same form. */
   decks: Record<number, number[]> = {};
   /** Concrete along the left and right edge of a raised road, cm above the deck. Under 50 it is a low kerb with metal rails. */
-  edging: Record<number, number[]> = {};
+  edging: Record<number, number[]> = {}; /** Stretches of concrete road, and roads with red brick pavements (scripts/build-surfaces.ts). */ slab: Record<number, number[]> = {}; red = new Set<number>();
+  /** Whether a road is concrete, not asphalt, at s. */ concrete(e: number, s: number): boolean { const l = this.slab[e]; if (l) for (let i = 0; i < l.length; i += 2) if (s >= l[i] && s <= l[i + 1]) return true; return false; }
   /** Stretches of a raised road's edge without a wall, since level tarmac or a turn passes there: side (0 left, 1 right), from, to, in metres (see scripts/build-clear.ts). */
   gaps: Record<number, number[]> = {};
   /** Walls between the two directions of a flyover, from mids.bin: number of the section, offset and width in dm, height in cm (see scripts/build-mids.ts). */
