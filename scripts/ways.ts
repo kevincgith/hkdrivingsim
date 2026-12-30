@@ -4,7 +4,7 @@ export type Way = { x: number; y: number; z: number; fx: number; fz: number; /**
 export const ISLAND = [-5000, -2400, 10500, 8500] as const, STEP = .5;
 const rd = (f: string) => JSON.parse(gunzipSync(fs.readFileSync('public/data/' + f)).toString());
 export function ways([X0, Z0, X1, Z1]: readonly number[] = ISLAND) {
-  const map = nodeRoads(true); map.decks = rd('decks.bin'); const t = Object.create(Traffic.prototype) as any; Object.assign(t, { map, taken: new Map(), piers: new Map(), near: new Map(), slim: new Map(), postAt: new Map(), arcs: new Map(), curves: new Map(), posts: [], tight: 0 }); t.pillars(JSON.parse(fs.readFileSync('public/data/b/pillars.json', 'utf8'))); t.bends(rd('curves.bin'));
+  const map = nodeRoads(true); map.decks = rd('decks.bin'); const t = Object.create(Traffic.prototype) as any; Object.assign(t, { map, taken: new Map(), piers: new Map(), near: new Map(), slim: new Map(), postAt: new Map(), arcs: new Map(), joins: new Map(), curves: new Map(), posts: [], tight: 0 }); t.pillars(JSON.parse(fs.readFileSync('public/data/b/pillars.json', 'utf8'))); t.bends(rd('curves.bin'));
   const all: Way[] = [], C = 2, grid = new Map<string, number[]>(), k = 1 - Math.exp(-5 * STEP / 8);
   for (const e of map.edges) for (const d of [e.i * 2, e.i * 2 + 1]) { if (!map.open(d)) continue; const c = map.pose(d, e.len / 2); if (c.x < X0 || c.x > X1 || c.z < Z0 || c.z > Z1) continue; const next = map.next(d).filter(n => n !== (d ^ 1));
     (next.length ? next : [-1]).forEach((n, q) => { for (let lane = 0; lane < t.lanes(d); lane++) { const L = e.len, m = { kind: 1, dir: d, lane, next: n, prev: -1, was: 0, s: q ? Math.max(0, L - 24) : 1 }, end = n < 0 ? L - 1 : L + Math.min(24, map.edges[n >> 1].len - .5); let x = 0, z = 0, h = 0, on = false;
