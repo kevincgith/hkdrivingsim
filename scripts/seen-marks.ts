@@ -3,6 +3,8 @@
 export interface Seen { e: number; side: -1 | 0 | 1; from: number; to: number; hatch?: boolean; wide?: number; lane?: number; dash?: [number, number]; out?: number; chevron?: boolean; double?: boolean; instead?: boolean; shift?: number; ladder?: number; path?: [number, number][]; zone?: [[number, number][], [number, number][]]; gap?: number; /** carries on a line that the survey breaks off, right up to it */ on?: boolean; /** a yellow line by the kerb, .1 m wide */ yellow?: boolean; /** bars of a zone reach forward to its right line, by half their width */ lean?: boolean }
 /** Words on the road from the drawings' own set of markings: far end at s metres along the road, middle o metres right of its line. */ export const WORDS: { sym: string; e: number; s: number; o: number }[] = [
   /* Yee Wo Street, the bus stop by Hysan Place (Street View January 2024). A third set may stand further on, out of sight there. */ { sym: '1047', e: 1352, s: 53.5, o: -3.6 }, { sym: '1047', e: 1352, s: 68, o: -3.55 },
+  /* Hau Tak Lane, by the car park door (Street View January 2024) */ { sym: '1140', e: 34171, s: 87, o: .2 },
+  /* Praya, Kennedy Town, the bus stop by the swimming pool (Street View February 2024) */ { sym: '1047', e: 34634, s: 76, o: -5.8 }, { sym: '1047', e: 34634, s: 89.5, o: -5.8 },
 ];
 /** The offset at s of a line given by places along the road and metres right of the road line. */ export const onPath = (p: [number, number][], s: number) => { let i = 1; while (i < p.length - 1 && p[i][0] < s) i++; const [a, b] = [p[i - 1], p[i]], t = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[1] + (b[1] - a[1]) * t; };
 /** A strip whose width changes: a solid line on each side, slanting bars between them. */ const zone = (e: number, l: [number, number][], r: [number, number][]): Seen[] => { const from = l[0][0], to = l[l.length - 1][0]; return [{ e, side: 0, from, to, path: l }, { e, side: 0, from, to, path: r }, { e, side: 0, from, to, zone: [l, r] }]; };
@@ -59,4 +61,12 @@ export const SEEN: Seen[] = [
   { e: 32488, side: 0, from: 226, to: 244, on: true, path: [[226, -3.45], [237, -3.3], [244, -3.1]] }, { e: 32488, side: 0, from: 226, to: 244, gap: 3, lean: true, zone: [[[226, -5.95], [232, -5.6], [237, -4.75], [241, -3.7], [244, -3.2]], [[226, -3.45], [237, -3.3], [244, -3.1]]] },
   // Shau Kei Wan Road by A Kung Ngam: the yellow line at the kerb beyond the tram tracks (Street View January 2024)
   { e: 2039, side: 0, from: 98, to: 148, yellow: true, path: [[98, 10.65], [110, 10.55], [120, 10.65], [130, 10.95], [140, 10.85], [148, 10.2]] },
+  // Praya, Kennedy Town: the bus stop box has two rows of dashes side by side; the survey has one of them (Street View February 2024)
+  { e: 34634, side: 0, from: 66, to: 90, on: true, dash: [1, 1], path: [[66, -3.85], [90, -3.55]] },
+  // Hennessy Road by Hysan Place: the solid line beside the bus lane runs on to the bus stop box (Street View January 2024)
+  { e: 12777, side: 0, from: 46, to: 54.5, on: true, path: [[46, -.6], [54.5, -1.1]] },
+  // Centre Street: the yellow lines go on from the junction, on the left as far as could be seen (Street View February 2024)
+  { e: 1004, side: 0, from: 23, to: 84, yellow: true, path: [[23, 3.65], [40, 3.45], [55, 3.15], [70, 2.85], [84, 2.65]] }, { e: 1004, side: 0, from: 23, to: 44, yellow: true, path: [[23, -2.2], [40, -2.4], [44, -2.5]] },
+  // Haven Street: the dashes in the middle start further back (Street View January 2024)
+  { e: 35595, side: 0, from: 28, to: 58, dash: [4, 2], path: [[28, .2], [58, .1]] },
 ];

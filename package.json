@@ -76,6 +76,7 @@
     "people:build": "tsx scripts/build-people.ts",
     "buildings:open": "tsx scripts/open-roads.ts",
     "crossings:build": "tsx scripts/build-crossings.ts",
+    "zebras:build": "tsx scripts/build-zebras.ts",
     "stoplines:build": "tsx scripts/build-stoplines.ts",
     "boxes:build": "tsx scripts/build-boxes.ts",
     "planters:build": "tsx scripts/build-planters.ts",
