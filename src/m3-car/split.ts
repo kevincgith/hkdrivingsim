@@ -11,3 +11,10 @@ export function split(id: number, span: (s: number) => [number, number], len: nu
   const p = SPLITS[id]; if (!p || n <= p.left) return null; const k = Math.ceil(len / 3), step = len / k, m = n - p.left;
   return { step, at: Array.from({ length: k + 1 }, (_, i) => { const s = i * step, [a, b] = span(s), l = on(p.l, s), r = on(p.r, s); return Array.from({ length: n }, (_, q) => q < p.left ? a + (q + .5) * (l - a) / p.left : r + (q - p.left + .5) * (b - r) / m); }) };
 }
+/** Two-way roads whose directions part around an island or painted strip in the middle: its left and right side, as above. */
+const MIDDLES: Record<number, { l: Line; r: Line }> = {
+  /* Fei Tsui Road: the painted strip that grows into a refuge before the junction */
+  22995: { l: [[100, 0], [115, -.7], [133, -.8], [145, .6], [157.8, -.1]], r: [[100, 0], [115, 0], [122, .5], [133, 1.8], [145, 3], [157.8, -.2]] },
+};
+/** The two sides of what parts the directions here, or null. */
+export function middle(id: number, s: number): [number, number] | null { const p = MIDDLES[id]; return p && s >= p.l[0][0] ? [on(p.l, s), on(p.r, s)] : null; }
