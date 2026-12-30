@@ -69,4 +69,6 @@ export const SEEN: Seen[] = [
   { e: 1004, side: 0, from: 23, to: 84, yellow: true, path: [[23, 3.65], [40, 3.45], [55, 3.15], [70, 2.85], [84, 2.65]] }, { e: 1004, side: 0, from: 23, to: 44, yellow: true, path: [[23, -2.2], [40, -2.4], [44, -2.5]] },
   // Haven Street: the dashes in the middle start further back (Street View January 2024)
   { e: 35595, side: 0, from: 28, to: 58, dash: [4, 2], path: [[28, .2], [58, .1]] },
+  // Island Eastern Corridor at Chai Wan: the arrowheads between the lanes to Chai Wan and those to Siu Sai Wan (Street View January 2024; the lines on either side are surveyed)
+  { e: 15346, side: 0, from: 26, to: 65, chevron: true, zone: [[[26, -3.95], [30, -4.2], [36, -4.65], [42, -5.1], [48, -5.5], [54, -5.95], [60, -6.35], [65, -6.8]], [[26, -2.95], [36, -2.9], [48, -2.8], [65, -2.7]]] },
 ];
