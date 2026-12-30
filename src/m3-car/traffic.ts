@@ -1,6 +1,6 @@
 /** Other vehicles: they keep to lanes, follow one-way streets and turn bans, and wait at red lights.
  * No vehicle may make a move that would overlap another, so they queue instead of passing through. Trams run on their real tracks; parked cars stand in real marked bays. */
-import { laneAt, merge, type Merge } from './merge'; import * as THREE from 'three'; import { Blinds, type Route } from './blinds'; import { fleet, lacquer, LOOKS, wheel, type Model } from './fleet'; import { softShadow } from '../m2-city/textures'; import type { RoadMap } from '../m1-data/graph'; import type { Car, Input } from './car'; import type { Heights } from '../m1-data/height';
+import { laneAt, merge, type Merge } from './merge'; import { split } from './split'; import * as THREE from 'three'; import { Blinds, type Route } from './blinds'; import { fleet, lacquer, LOOKS, wheel, type Model } from './fleet'; import { softShadow } from '../m2-city/textures'; import type { RoadMap } from '../m1-data/graph'; import type { Car, Input } from './car'; import type { Heights } from '../m1-data/height';
 export interface Mover { kind: number; route: number; dir: number; s: number; lane: number; /** The road it came from, or -1, and its lane there. */ prev: number; was: number; v: number; top: number; x: number; y: number; z: number; h: number; p: number; next: number; col: THREE.Color; live: boolean; still: number; room: number; /** Shape, distance rolled, angle of the front wheels, brake light from 0 to 1, and whether the full shape is in use. */ look: number; run: number; turn: number; stop: number; near: boolean; shove?: Shove | null; /** Where its body is bent (right, back) and how deep. */ dent?: number[] | null }
 interface Parked extends Body { shove?: Shove | null; dent?: number[] | null; look: number; near: boolean; m: Float32Array; col: THREE.Color }
 interface Arc { from: number; to: number; pts: number[]; c: number[]; turn: number; ha: number; hb: number }
@@ -60,7 +60,7 @@ export class Traffic {
   private bounds(d: number, s: number): [number, number] { const e = this.map.edges[d >> 1]; let [a, b] = this.map.span(d, s); const t = this.taken.get(d >> 1) ?? [0, 0], [l, r] = d & 1 ? [t[1], t[0]] : t; if (l) a = Math.max(a, l - e.w / 2); if (r) b = Math.min(b, e.w / 2 - r); return [a, e.ow ? b : (a + b) / 2]; }
   /** By direction: where lanes run together because the road has no room for all of them. */ private joins = new Map<number, Merge | null>();
   private offset(d: number, lane: number, s: number) {
-    const n = this.lanes(d); lane = Math.min(lane, n - 1); let j = this.joins.get(d); if (j === undefined) this.joins.set(d, j = merge(q => this.bounds(d, q), this.map.edges[d >> 1].len, n)); if (j) return laneAt(j, lane, s); const [a, b] = this.bounds(d, s); return a + (lane + .5) * (b - a) / n;
+    const n = this.lanes(d); lane = Math.min(lane, n - 1); let j = this.joins.get(d); if (j === undefined) { const E = this.map.edges[d >> 1], room = (q: number) => this.bounds(d, q); this.joins.set(d, j = (d & 1 ? null : split(E.id, room, E.len, n)) ?? merge(room, E.len, n)); } if (j) return laneAt(j, lane, s); const [a, b] = this.bounds(d, s); return a + (lane + .5) * (b - a) / n;
   }
   /** Two-way lanes too narrow for two cars to pass, by the survey. */
   private slim = new Map<number, boolean>();
