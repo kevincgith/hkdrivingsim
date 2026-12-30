@@ -2,7 +2,7 @@
 import type { Buf } from './tile.worker'; import type { RoadMap } from '../m1-data/graph';
 type P = [number, number]; type Put = [u: number, v: number, pw: number, ph: number, w: number, h: number, off: number, up: number, poly: number[] | null];
 /** W and H are the size of the square's picture. A board is a pole: place, facing, on a deck or not, gantry ends, plates. A name is a street name plate: place, facing, size, on a deck or not, spot in the picture. */
-export interface BoardFile { W: number; H: number; b: [number, number, number, number, number, number[] | null, Put[]][]; n: [number, number, number, number, number, number, number, number[]][] }
+export interface BoardFile { W: number; H: number; b: [number, number, number, number, number, number[] | null, Put[], /** fixed to a bridge: height of its lower edge above the road */ hung?: number][]; n: [number, number, number, number, number, number, number, number[]][] }
 export interface Site { map: RoadMap; H: (x: number, z: number, lv?: number) => number; inRoad: (x: number, z: number) => boolean; post: (x: number, z: number, y0: number, y1: number, r: number, c: number[]) => void; mark: () => void; done: (kind: number, x: number, y: number, z: number) => void; g: Buf; n: Buf }
 const STEEL = [150, 153, 156], GANTRY = [176, 180, 182], POST = [112, 116, 118], FULL = [255, 255, 255], K = .13;
 /** Room left above the road under a gantry, and under a sign beside the road. Usual figures, not surveyed. */
@@ -21,7 +21,8 @@ export function boards(D: BoardFile, { map, H, inRoad, post, mark, done, g, n }:
   const kerb = (x: number, z: number, up: number, most = 4): P | null => { if (!lane(x, z, up)) return [x, z]; for (let r = .4; r <= most; r += .4) for (let a = 0; a < 16; a++) { const u = x + Math.cos(a * Math.PI / 8) * r, v = z + Math.sin(a * Math.PI / 8) * r; if (!lane(u, v, up)) return [u, v]; } return null; };
   /** The lowest bridge deck over a point, seen from height y. */
   const lid = (x: number, z: number, y: number) => Math.min(1e9, ...map.near(x, z, 14).filter(h => map.edges[h.e].st === 1 && h.y > y + 3.5 && map.out(h) < 1).map(h => h.y - 1.45));
-  for (const [x, z, fx, fz, up, beam, put] of D.b) {
+  for (const [x, z, fx, fz, up, beam, put, hung] of D.b) {
+    if (hung) { const y = H(x, z, up) + hung; for (const [u, v, pw, ph, w, h, o, b, poly] of put) face(x + fz * o, y + b, z - fx * o, fx, fz, w, h, [u, v, pw, ph], poly); continue; }
     if (beam) { let [ax, az, bx, bz] = beam; const L = Math.hypot(bx - ax, bz - az) || 1, tx = (bx - ax) / L, tz = (bz - az) / L, ys = [[ax, az], [x, z], [bx, bz]].map(p => H(p[0], p[1], up)), y0 = Math.max(...ys) + (up ? 0 : .05), out = (px: number, pz: number, s: number) => { /* first with 30 cm to spare on either side, else on any strip there is */ for (const free of [[-.3, 0, .3], [0]]) for (let d = 0; d <= 3.4; d += .1) for (const q of d ? [1, -1] : [1]) if (free.every(t => !lane(px + tx * (d * s * q + t), pz + tz * (d * s * q + t), up))) return d * s * q; return NaN; };
       const ea = out(ax, az, -1), eb = out(bx, bz, 1); if (!isNaN(ea)) { ax += tx * ea; az += tz * ea; } if (!isNaN(eb)) { bx += tx * eb; bz += tz * eb; } /* both ends over the lanes and the middle on a divider: a beam on one post */ const mid = isNaN(ea) && isNaN(eb) && !lane(x, z, up); if (isNaN(ea) && isNaN(eb) && !mid) continue;
       const roof = Math.min(lid(ax, az, y0), lid(x, z, y0), lid(bx, bz, y0)), tall = put.reduce((m, p) => Math.max(m, p[7] + p[5]), 0); if (roof < y0 + 5.2) continue; const over = roof > y0 + CLEAR + .9 + tall, Y = over ? y0 + CLEAR : Math.min(y0 + CLEAR, roof - .8);
