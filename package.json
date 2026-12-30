@@ -49,6 +49,7 @@
     "tunnels:ground": "tsx scripts/open-ground.ts",
     "parapets:build": "tsx scripts/build-parapets.ts",
     "mids:build": "tsx scripts/build-mids.ts",
+    "midgaps:build": "tsx scripts/build-midgaps.ts",
     "decks:build": "tsx scripts/build-decks.ts",
     "lift:build": "tsx scripts/build-lift.ts",
     "paint:build": "tsx scripts/build-paint.ts",

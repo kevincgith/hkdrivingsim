@@ -103,6 +103,10 @@ export class RoadMap {
   deck(e: number, s: number): [number, number] { return this.strip(e * 2, s, this.decks); }
   /** Whether the edge of a raised road is open here; `side` is negative for the left one. */
   gap(e: number, s: number, side: number): boolean { const l = this.gaps[e], g = side < 0 ? 0 : 1; if (l) for (let i = 0; i < l.length; i += 3) if (l[i] === g && s >= l[i + 1] && s <= l[i + 2]) return true; return false; }
+  /** The part of a deck that a pillar is centred under: where it reaches out to a wall it shares with another, only its own lanes. */
+  under(e: number, s: number): [number, number] { const [a, b] = this.deck(e, s), h = this.edges[e].w / 2; return [this.gap(e, s, -1) ? Math.max(a, Math.min(-h, a + 3.2)) : a, this.gap(e, s, 1) ? Math.min(b, Math.max(h, b - 3.2)) : b]; }
+  /** Where along a raised road the pillar belongs that would stand at s: moved off the tarmac below, or -1 for none (side 2 in the list of gaps, see scripts/build-midgaps.ts). */
+  pillar(e: number, s: number): number { const l = this.gaps[e]; if (l) for (let i = 0; i < l.length; i += 3) if (l[i] === 2 && l[i + 1] === s) return l[i + 2]; return s; }
   /** How far a place found by near() lies outside that road; negative inside it. */
   out(h: Hit): number { const e = this.edges[h.e]; if (e.st !== 1 || !this.decks[h.e]) return h.d - (e.rw ?? e.w) / 2; const [a, b] = this.deck(h.e, h.s), o = h.d * h.side; return Math.max(a - o, o - b); }
   private strip(d: Dir, s: number, from: Record<number, number[]>): [number, number] { const e = this.edges[d >> 1], H = e.w / 2, l = from[d >> 1]; if (!l) return [-H, H]; const n = l.length / 2 - 1, q = Math.max(0, Math.min(n, ((d & 1 ? e.len - s : s) / e.len) * n)), i = Math.min(n - 1, Math.floor(q)), t = q - i, a = -H + (l[i * 2] * (1 - t) + l[i * 2 + 2] * t) / 10, b = H + (l[i * 2 + 1] * (1 - t) + l[i * 2 + 3] * t) / 10; return d & 1 ? [-b, -a] : [a, b]; }
