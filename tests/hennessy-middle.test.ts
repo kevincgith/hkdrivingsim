@@ -1,0 +1,6 @@
+import fs from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { describe, expect, it } from 'vitest'; import { nodeRoads } from '../scripts/roads-node';
+/** Hennessy Road's middle has a low hedge, and palms between Luard Road and Tonnochy Road, seen on Street View (DECISIONS.md, entry 401). */
+describe('the middle of Hennessy Road', () => { const map = nodeRoads(true), rd = (k: string) => JSON.parse(gunzipSync(fs.readFileSync(`public/data/s/${k}.bin`)).toString());
+  it('has seven surveyed strips with a hedge', () => { expect(['1_-1', '2_-1', '3_-2'].map(k => rd(k).hedge.length)).toEqual([2, 3, 2]); });
+  it('has a row of palms, none of which stands in a lane', () => { let n = 0; for (const k of ['1_-1', '2_-1', '3_-2']) { const [X, Z] = k.split('_').map(v => +v * 500), l: number[] = rd(k).palms; for (let i = 0; i < l.length; i += 4) { const x = X + l[i] / 100, z = Z + l[i + 1] / 100; n++; expect(x).toBeGreaterThan(605); expect(x).toBeLessThan(1240); for (const h of map.near(x, z, 12)) { if (map.edges[h.e].st || h.s < .5 || h.s > map.edges[h.e].len - .5) continue; const [a, b] = map.span(h.e * 2, h.s), o = h.d * h.side; expect(o < a + .1 || o > b - .1, `${x.toFixed(0)},${z.toFixed(0)} on road ${h.e}`).toBe(true); } } } expect(n).toBeGreaterThan(100); });
+});
