@@ -87,6 +87,8 @@
     "boxes:build": "tsx scripts/build-boxes.ts",
     "planters:build": "tsx scripts/build-planters.ts",
     "shore:build": "tsx scripts/build-shore.ts",
+    "decks:trim": "tsx scripts/trim-decks.ts",
+    "lanes:bays": "tsx scripts/bay-lanes.ts",
     "steps:build": "tsx scripts/build-steps.ts",
     "slivers:build": "tsx scripts/build-slivers.ts",
     "seams:build": "tsx scripts/build-seams.ts",

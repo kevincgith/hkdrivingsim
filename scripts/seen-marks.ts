@@ -58,8 +58,15 @@ export interface Seen { e: number; side: -1 | 0 | 1; from: number; to: number; h
   { sym: '1141', e: 34866, s: 373.7, o: -3.7 }, { sym: '1141', e: 34866, s: 373.7, o: 0 }, { sym: '1047', e: 30192, s: 91.6, o: -2.2 },
   /* Ap Lei Chau Bridge Road, both arms */ { sym: '1141', e: 985, s: 35.3, o: -1.2 }, { sym: '1141', e: 17200, s: 35.8, o: .3 },
 ];
+/** Kerbs that the road network lists with yellow lines, but that have none on Street View (yellow:build): as below. */ export const BARE: { e: number; side: -1 | 1; from: number; to: number }[] = [
+  /* The slip road to Victoria Park Road at the Cross-Harbour Tunnel, January 2024: the lines begin after the SLOW marking */ { e: 11868, side: -1, from: 0, to: 128 },
+  /* Wong Nai Chung Road beside the tram track, January 2024 */ { e: 30953, side: 1, from: 325, to: 545 },
+  /* the same road the other way, under the flyover, December 2022 */ { e: 1900, side: -1, from: 70, to: 150 },
+];
 /** Kerbs with double yellow lines that the road network does not list (yellow:build). side: -1 left, 1 right of the way the road runs. */ export const KERB: { e: number; side: -1 | 1; from: number; to: number }[] = [
   /* Aberdeen Praya Road by the shops, Street View February 2024 */ { e: 29753, side: -1, from: 35, to: 110 },
+  /* Lei Yue Mun Road, January 2024 */ { e: 14319, side: -1, from: 4, to: 169 },
+  /* Siu Sai Wan bus terminus, March 2023 */ { e: 22041, side: 1, from: 4, to: 221 },
 ];
 /** Places where the survey has white strokes that the street does not: x, z, radius in metres. Strokes that lie wholly inside go away. */ export const GONE: [number, number, number][] = [
   /* lines of the flyover drawn on the slip road under it, Taikoo Shing */ [5367, -1651, 12],
