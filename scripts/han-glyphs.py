@@ -13,7 +13,7 @@ def walk(v):
     elif isinstance(v,dict): [walk(x) for x in v.values()]
 for f in ('public/data/roads.bin','public/data/s/names.bin'): walk(json.loads(gzip.open(R+f).read()))
 walk(json.load(open(R+'src/m4-guide/places.json'))); walk(json.load(open(R+'data/raw/csdi/nameplates.json')))
-walk('出口往經及或只限除外車輛准許證持有者貨櫃碼頭巴士的士小巴旅遊泊停場公眾私家電收費隧道橋封閉改道請使用前方分流慢駛中央控制區如需協助致電管制緊急救援服務站海關檢查入境事務處衛生署貨運機場客大樓抵港離港行人高速公路南北東西中環島噸長闊米里分鐘速限自動繳費易通咪錶上落客貨地下層號座期村邨苑花園廣醫院學校體育館郵輪市政商業工堆填警察消防局法所有其他目的各區租車快綫綠專線電車纜渡訪待候等候旋處回轉南行北行')
+walk('出口往經及或只限除外車輛准許證持有者貨櫃碼頭巴士的士小巴旅遊泊停場公眾私家電收費隧道橋封閉改道請使用前方分流慢駛中央控制區如需協助致電管制緊急救援服務站海關檢查入境事務處衛生署貨運機場客大樓抵港離港行人高速公路南北東西中環島噸長闊米里分鐘速限自動繳費易通咪錶上落客貨地下層號座期村邨苑花園廣醫院學校體育館郵輪市政商業工堆填警察消防局法所有其他目的各區租車快綫綠專線電車纜渡訪待候等候旋處回轉南行北行左右靠')
 f=TTFont(R+'data/raw/font/noto/NotoSansHK.ttf'); f=instantiateVariableFont(f,{'wght':500}); cm=f.getBestCmap(); gs=f.getGlyphSet(); out={}; miss=[]
 for c in sorted(S|set('，、。（）')):
     if ord(c) not in cm: miss.append(c); continue

@@ -17,6 +17,7 @@ export interface RawEdge {
   ln?: number;           // lanes, from OpenStreetMap or counted from the paint
   w: number;             // drawn width in metres, narrower than recorded where several lines share a carriageway
   rw?: number;           // the recorded width there, which the car may still use
+  vg?: number[];         // where a carriageway at another height lies beside it: side (0 left, 1 right), tens of metres along, decimetres from the centre line to the edge of the tarmac there
   cl?: string;           // OpenStreetMap road class
   pf?: 1; pb?: 1;        // private cars prohibited forward / backward
   pn?: string;           // prohibition remark from the data

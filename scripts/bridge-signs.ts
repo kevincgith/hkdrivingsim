@@ -48,4 +48,9 @@ export const BRIDGE_SIGNS: { x: number; z: number; fx: number; fz: number; up: n
   /* The Corridor by Fortress Hill, eastbound: the way out to North Point (Street View January 2024). It hangs beside a post there, and stands on the drawn arm here. */
   { x: 2677.03, z: -1731.48, fx: -.582, fz: .813, up: 1, high: 0, onto: true, plates: [
     plate(0, 3.5, () => word('North Point', 134, 47, 4, 196) + han('北角', 83, 104, W1, 42, 53) + ends(246, 13) + km(18, 160) + exit(103, 123, '6A', 92, 1.05) + down(250, 146), 181, GREEN) ] },
+  /* Two signs on posts left of the way into the Central-Wan Chai Bypass at North Point (Street View May 2022 and July 2023); their size and place are judged from the pictures, good to about 2 m. */
+  { x: 2899.54, z: -1893.12, fx: .717, fz: -.698, up: 1, high: 0, plates: [
+    { ...plate(0, 2.4, W => word('Wan Chai (N) Exit', W / 2, 32, 3.1, W - 24) + word('To', W / 2, 54, 3.1) + word('Tamar,', W / 2, 76, 3.1) + word('Admiralty,', W / 2, 98, 3.1) + word('Mid-Levels', W / 2, 120, 3.1) + han('灣仔', 21, 152, W1, 27, 30) + word('(', 87, 151, 3.4) + han('北', 93, 152, W1, 27) + word(')', 129, 151, 3.4) + han('出口', 135, 152, W1, 27, 30) + han('往', 94, 183, W1, 27) + han('添馬', 34, 213, W1, 27, 30) + word(',', 99, 212, 3.4) + han('金鐘', 110, 213, W1, 27, 30) + word(',', 175, 212, 3.4) + han('半山區', 63, 243, W1, 27, 30), 252), b: .9 }] },
+  { x: 2895.64, z: -1889.96, fx: .717, fz: -.698, up: 1, high: 0, plates: [
+    plate(0, 1.4, W => word('BUSES,', W / 2, 15, 1.45) + word('MEDIUM AND HEAVY', W / 2, 28, 1.45, W - 12) + word('GOODS VEHICLES', W / 2, 41, 1.45, W - 12) + word('KEEP LEFT OR', W / 2, 54, 1.45) + word('MIDDLE LANE', W / 2, 67, 1.45) + han('巴士', 47, 83, W1, 13, 14.5) + word(',', 78, 82, 1.6) + han('中型及重型貨車', 13, 98, W1, 13, 14.5) + han('靠左或中綫行駛', 13, 113, W1, 13, 14.5), 120) ] },
 ];
