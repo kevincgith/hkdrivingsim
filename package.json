@@ -70,6 +70,7 @@
     "yellow:build": "tsx scripts/build-yellow.ts",
     "outlines:build": "tsx scripts/build-outlines.ts",
     "grounded:build": "tsx scripts/build-grounded.ts",
+    "laneposts:build": "tsx scripts/build-lane-posts.ts",
     "deckyellow:build": "tsx scripts/build-deck-yellow.ts",
     "rails:build": "tsx scripts/build-rails.ts",
     "deckrails:build": "tsx scripts/build-deckrails.ts",
