@@ -1,0 +1,6 @@
+import { expect, it } from 'vitest'; import { keyOf, solids } from '../scripts/tiles';
+it('draws the steep piece between two streets at different heights as a wall, not as tarmac', async () => {
+  const g = globalThis as any; await solids(keyOf(-1180, -124)); const was = g.postMessage; let D: any; g.postMessage = (q: any) => { D = q; }; await g.onmessage({ data: { key: keyOf(-1180, -124) } }); g.postMessage = was;
+  let seen = 0; const steep: string[] = []; /* slivers up to 2 m2 where streets meet remain */ for (const b of ['r']) { const P = D[b].p, I = D[b].i; for (let t = 0; t < I.length; t += 3) { const [A, B, C] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], y = [P[A + 1], P[B + 1], P[C + 1]], rise = Math.max(...y) - Math.min(...y); seen++; if (rise < .65) continue; const ux = P[B] - P[A], uy = y[1] - y[0], uz = P[B + 2] - P[A + 2], vx = P[C] - P[A], vy = y[2] - y[0], vz = P[C + 2] - P[A + 2], n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; if (Math.hypot(n[0], n[2]) > 1.05 * Math.abs(n[1]) && Math.abs(n[1]) > .1 && Math.hypot(...n) / 2 > 2) steep.push(`${b} ${P[A].toFixed(1)},${P[A + 2].toFixed(1)}`); } }
+  expect(seen).toBeGreaterThan(1000); expect(steep).toEqual([]);
+}, 120000);
