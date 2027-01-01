@@ -7,3 +7,7 @@ describe('the edges of bridges', () => {
   it('leave room for a footpath beyond the lanes', () => { for (const w of WALKS) { let wide = 0, n = 0; for (let s = w.from + 2; s < w.to; s += 4, n++) { const k = kerbOf(map, w, s), [lo, hi] = map.span(w.e * 2, s), [a, b] = map.deck(w.e, s); expect(w.side > 0 ? k - hi : lo - k, `${w.e} at ${s}: clear of the lanes`).toBeGreaterThan(-.3); if ((w.side > 0 ? b - k : k - a) > 1.2) wide++; } expect(wide / n, `${w.e}`).toBeGreaterThan(.85); } });
   it('lift a car that drives up on the footpath', () => { const w = WALKS.find(w => w.by === 'kerb')!, s = 60, p = map.pose(w.e * 2, s), k = kerbOf(map, w, s), at = (o: number) => map.rise(p.x - p.fz * o, p.z + p.fx * o, p.y) - p.y; expect(at(k + w.side)).toBeCloseTo(HIGH, 1); expect(at(k - w.side)).toBeNaN(); });
 });
+describe('streets that lie on the ground', () => { const of = (id: number) => map.edges.find(e => e.id === id)!;
+  it('are not drawn as bridges', () => { for (const id of [855, 850, 24674, 8157, 8159, 13291]) { const e = of(id); expect(e.st, `${id}`).toBe(0); expect(map.decks[e.i], `${id}`).toBeUndefined(); } });
+  it('May Road is a bridge over Old Peak Road and then a street, without a break', () => { const a = of(30956), b = of(1030956); expect([a.st, b.st]).toEqual([1, 0]); expect(a.b).toBe(b.a); expect(a.len).toBeCloseTo(52, 0); const p = map.pose(a.i * 2, a.len), q = map.pose(b.i * 2, 0); expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeLessThan(.2); expect(Math.abs(p.y - q.y)).toBeLessThan(.05); });
+});
