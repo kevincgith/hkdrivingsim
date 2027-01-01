@@ -3,7 +3,7 @@
  *  Rewrites public/data/roads.bin, decks, gaps, mids, parapets, screens, lanes and surfaces, and squares in public/data/s. Run after paint:build and before curves:build; running it again changes nothing. Usage: npm run grounded:build */
 import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import { TILE } from '../src/config/areas'; import { nodeRoads } from './roads-node'; import type { RoadFile } from '../src/m1-data/types';
 /** id: where its bridge ends, in metres; 0 where it has none. */
-const GROUND: Record<number, number> = { 855: 0, 850: 0, 24674: 0, 8157: 0, 8159: 0, 13291: 0, 30956: 52 }, NEW = 1e6;
+const GROUND: Record<number, number> = { 855: 0, 850: 0, 24674: 0, 8157: 0, 8159: 0, 13291: 0, 972: 0, 30956: 52 }, NEW = 1e6;
 /** Where the recorded line leaves the surveyed lane: metres along the new road, and how far right the lane lies. */ const SHIFT: Record<number, [number, number][]> = { 30956: [[36, .5], [44, 1.5], [57, 1.6], [64, 0]] };
 const rd = (f: string) => JSON.parse(gunzipSync(fs.readFileSync(`public/data/${f}`)).toString()), wr = (f: string, o: unknown) => fs.writeFileSync(`public/data/${f}`, gzipSync(JSON.stringify(o), { level: 9 })), TABLES = ['decks', 'gaps', 'mids', 'parapets', 'screens', 'lanes'] as const;
 const old = nodeRoads(true), file: RoadFile = rd('roads.bin'), T = Object.fromEntries(TABLES.map(k => [k, rd(`${k}.bin`)])) as Record<typeof TABLES[number], Record<number, number[]>>, surf = rd('surfaces.bin') as { slab: Record<number, number[]>; red: number[] }, done: { e: number; from: number }[] = []; old.decks = { ...T.decks };
