@@ -67,6 +67,7 @@
     "level:build": "tsx scripts/build-level.ts",
     "streets:build": "tsx scripts/build-streets.ts",
     "yellow:build": "tsx scripts/build-yellow.ts",
+    "outlines:build": "tsx scripts/build-outlines.ts",
     "rails:build": "tsx scripts/build-rails.ts",
     "deckrails:build": "tsx scripts/build-deckrails.ts",
     "kerbs:build": "tsx scripts/build-kerbs.ts",

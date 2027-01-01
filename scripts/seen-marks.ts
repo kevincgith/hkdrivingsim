@@ -158,3 +158,5 @@ export const SEEN: Seen[] = [
   // Island Eastern Corridor at Chai Wan: the arrowheads between the lanes to Chai Wan and those to Siu Sai Wan (Street View January 2024; the lines on either side are surveyed)
   { e: 15346, side: 0, from: 26, to: 65, chevron: true, gap: 3, zone: [[[26, -3.95], [30, -4.2], [36, -4.65], [42, -5.1], [48, -5.5], [54, -5.95], [60, -6.35], [65, -6.8]], [[26, -2.95], [36, -2.9], [48, -2.8], [65, -2.7]]] },
 ];
+/** Words and arrows that the drawings hold as outlines but that are not on the road on Street View: place of their middle. */
+export const UNSEEN: [number, number][] = [[2954.8, -359.2]];
