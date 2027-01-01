@@ -37,6 +37,7 @@
     "routes:build": "tsx scripts/build-routes.ts",
     "marks:build": "tsx scripts/build-marks.ts",
     "isles:build": "tsx scripts/build-isles.ts",
+    "raisedisles:build": "tsx scripts/build-raised-isles.ts",
     "widen:build": "tsx scripts/build-widen.ts",
     "yards:build": "tsx scripts/build-yards.ts",
     "heights:mend": "tsx scripts/mend-heights.ts",

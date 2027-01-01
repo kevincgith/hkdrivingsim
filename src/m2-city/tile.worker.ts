@@ -28,7 +28,7 @@ export function blocks(m: Mesh, x0: number, z0: number): Mesh {
   return { ...m, i, s: new Float32Array(s) };
 }
 const ASPHALT = [120, 122, 125], KERB = [196, 194, 188], PAVE = [186, 180, 172], DECK = [164, 164, 160], WORN = [123, 123, 122], SLAB = [168, 166, 160], GRIME = [106, 105, 102], PATCH = [113, 112, 110], SEAM = [156, 154, 148], CLOSED = [104, 103, 99], GAP = [44, 45, 46], BARE = [176, 174, 167], CAPPED = [190, 188, 181], SHADY = [138, 137, 133], RAIL = [150, 154, 157], CEIL = [120, 122, 122], WHITE = [236, 238, 236], YELLOW = [240, 190, 40];
-/** Colours of the rails on a low kerb, by the style in parapets.bin: the posts, then the rails from the bottom up. */ const GREEN = [64, 142, 116], CREAM = [206, 190, 146], PANEL = [170, 172, 168], RAILS = [[RAIL, RAIL, RAIL, RAIL], [GREEN, GREEN, CREAM, GREEN], [GREEN, GREEN, GREEN, GREEN], [GREEN, GREEN, GREEN, GREEN]];
+/** Colours of the rails on a low kerb, by the style in parapets.bin: the posts, then the rails from the bottom up. */ const GREEN = [64, 142, 116], CREAM = [206, 190, 146], PANEL = [170, 172, 168], TEAL = [112, 168, 158], PALE = [196, 214, 206], RAILS = [[RAIL, RAIL, RAIL, RAIL], [GREEN, GREEN, CREAM, GREEN], [GREEN, GREEN, GREEN, GREEN], [GREEN, GREEN, GREEN, GREEN], [TEAL, PALE, PALE, PALE]];
 
 /** Unmarked ground this steep is taken to be hillside, not paved land. A guess, noted in DECISIONS.md. */
 const STEEP = 2, ROCKY = 13, SEAWALL = [168, 164, 156];

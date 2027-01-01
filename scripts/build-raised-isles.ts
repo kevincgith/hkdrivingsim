@@ -1,0 +1,9 @@
+/** Traffic islands on a bridge. The survey draws their kerbs without a height, so they were laid on the ground, buried under the deck. Only those seen on Street View to stand in the road up there are listed: an island under a flyover looks just the same in the data.
+ * They move from the square's own paving to its list `raised`. Run after isles:build; running it again changes nothing. Usage: npm run raisedisles:build */
+import fs from 'node:fs'; import { gunzipSync, gzipSync } from 'node:zlib'; import { TILE } from '../src/config/areas'; import { un } from './pieces';
+/** Square and middle of each: Sassoon Road where its two parts meet; Fung Ha Road by Chai Wan Road, two islands, one cut in two by the edge of a square. */
+export const ISLES: [string, number, number][] = [['-8_0', -3576, 407.5], ['13_2', 6997.8, 1323.9], ['13_2', 6999.6, 1327.8], ['14_2', 7000.5, 1327.7]];
+if (process.argv[1]?.includes('build-raised-isles')) for (const [k, x, z] of ISLES) { const f = `public/data/s/${k}.bin`, D = JSON.parse(gunzipSync(fs.readFileSync(f)).toString()), [X, Z] = k.split('_').map(v => +v * TILE); D.raised ??= [];
+  const here = (it: number[][]) => { const r = un(it)[0]; return !!r && Math.hypot(r.reduce((s, p) => s + p[0], 0) / r.length + X - x, r.reduce((s, p) => s + p[1], 0) / r.length + Z - z) < .8; };
+  if (D.raised.some(here)) { console.log(k, 'there already'); continue; } let n = 0; for (const l of ['walk', 'med', 'strip', 'walkFill']) { const hit = (D[l] ?? []).filter(here); if (!hit.length) continue; if (l !== 'walkFill') { D.raised.push(...hit); n += hit.length; } D[l] = D[l].filter((it: number[][]) => !here(it)); }
+  if (n !== 1) throw new Error(`${k} ${x},${z}: ${n} islands found`); fs.writeFileSync(f, gzipSync(JSON.stringify(D), { level: 9 })); console.log(k, 'raised'); }
